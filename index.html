@@ -203,6 +203,19 @@
             );
         };
 
+        // שרת שלא עונה בכלל (קליטה חלשה) נחשב לשגיאה אחרי 15 שניות, כדי שיופיעו ההודעה וכפתור "נסה שוב"
+        // (לא AbortSignal.timeout, שחסר בדפדפנים ישנים)
+        const fetchJson = async (url) => {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 15000);
+          try {
+            const res = await fetch(url, { signal: controller.signal });
+            return await res.json();
+          } finally {
+            clearTimeout(timer);
+          }
+        };
+
         function App() {
           const [selectedDate, setSelectedDate] = useState('');
           const [dateMode, setDateMode] = useState('hebrew');
@@ -324,7 +337,7 @@
           };
 
           const selectDate = (dateStr) => {
-            followToday.current = false;
+            followToday.current = dateStr === getTodayDateStr(); // מי שחזר להיום ממשיך לעקוב אחריו
             discardDrafts();
             setSelectedDate(dateStr);
           };
@@ -352,8 +365,7 @@
           const applyHebrewDate = async (y, m, d) => {
             const request = ++hebrewDateRequest.current;
             try {
-              const res = await fetch(`https://www.hebcal.com/converter?cfg=json&hy=${y}&hm=${encodeURIComponent(m)}&hd=${d}&h2g=1`);
-              const data = await res.json();
+              const data = await fetchJson(`https://www.hebcal.com/converter?cfg=json&hy=${y}&hm=${encodeURIComponent(m)}&hd=${d}&h2g=1`);
               if (request !== hebrewDateRequest.current) return;
               // בחודש של 29 יום אין ל': עוברים ליום האחרון של החודש
               if (!data.gy && d === 30) return applyHebrewDate(y, m, 29);
@@ -381,12 +393,7 @@
               const hebcalUrl = `https://www.hebcal.com/hebcal?v=1&cfg=json&maj=on&min=on&mod=on&nx=on&year=${year}&month=${month}&c=off&geo=none&i=${isDiaspora ? 'off' : 'on'}`;
               const converterUrl = `https://www.hebcal.com/converter?cfg=json&date=${selectedDate}&g2h=1`;
               
-              const [hebcalRes, converterRes] = await Promise.all([
-                  fetch(hebcalUrl), fetch(converterUrl)
-              ]);
-              
-              const data = await hebcalRes.json();
-              const convData = await converterRes.json();
+              const [data, convData] = await Promise.all([fetchJson(hebcalUrl), fetchJson(converterUrl)]);
               if (request !== eventsRequest.current) return; // בינתיים נבחר תאריך אחר
               if (!Array.isArray(data.items)) throw new Error('Hebcal response without items');
               if (!(convData.hy && convData.hm && convData.hd)) throw new Error('Converter response without a date');
@@ -414,8 +421,7 @@
             setPsalmError(null);
             try {
               const sefariaUrl = `https://www.sefaria.org/api/texts/Psalms.${chapterInfo}?context=0&he=1`;
-              const sefariaRes = await fetch(sefariaUrl);
-              const sefariaData = await sefariaRes.json();
+              const sefariaData = await fetchJson(sefariaUrl);
               if (request !== psalmRequest.current) return; // בינתיים נבחר פרק אחר
 
               if (sefariaData.he) {
