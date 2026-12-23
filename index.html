@@ -744,5 +744,21 @@
             });
         }
     </script>
+
+    <script>
+        // ספירת ביקורים: Cloudflare Web Analytics. בלי עוגיות, ושום דבר לא נשמר במכשיר.
+        // ה-token אינו סוד. הוא שייך לאתר itaigree.github.io ב-Cloudflare, שמשותף לכל האפליקציות שם
+        // (מבדילים ביניהן לפי הנתיב, /Gra/). הספירה פועלת רק באתר עצמו, לא בהרצה מקומית ולא בבדיקות.
+        (function () {
+            var token = '4864148512d8457ba7273e41117cb49d'; // '' = כבוי
+            var host = 'itaigree.github.io';
+            if (!token || location.protocol !== 'https:' || location.hostname !== host) return;
+            var script = document.createElement('script');
+            script.defer = true;
+            script.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+            script.dataset.cfBeacon = JSON.stringify({ token: token, spa: false }); // צפייה אחת לכל טעינת דף
+            document.head.appendChild(script);
+        })();
+    </script>
 </body>
 </html>
