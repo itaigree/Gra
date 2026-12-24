@@ -781,6 +781,27 @@ test('a converter answer without a date is an error too', async () => {
   await context.close();
 });
 
+test('the message about a date that could not be shown goes once the day has loaded', async () => {
+  let failing = false;
+  const { page, context } = await open({
+    now: '2026-10-25T09:00:00+02:00',
+    fail: url => (failing && url.includes('hebcal.com') ? 'abort' : false),
+  });
+  await waitForScreen(page, s => s.verses.length > 0);
+  failing = true;
+  await page.getByTitle('יום הבא').click();
+  await waitForScreen(page, s => s.error !== '');
+  await applyDate(page); // the date still in the pickers: fails too
+  const message = page.getByText('לא ניתן להציג את התאריך שנבחר');
+  await message.waitFor();
+  failing = false;
+  await page.getByRole('button', { name: 'נסה שוב' }).click();
+  const screen = await waitForScreen(page, s => s.verses.length > 0 && s.error === '');
+  assert.deepEqual(screen.hebrewSelects.map(s => s.label), ['ט״ו', 'חשוון', 'ה׳ תשפ״ז']);
+  await message.waitFor({ state: 'detached', timeout: 3000 });
+  await context.close();
+});
+
 test('"today" while a Hebrew date pick is on its way puts the pickers back, even when today is already shown', async () => {
   const { page, context } = await open({
     now: '2026-10-25T09:00:00+02:00', // today: 14 Cheshvan 5787
