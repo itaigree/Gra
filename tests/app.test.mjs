@@ -336,6 +336,39 @@ test('the rules table closes with Escape', async () => {
   await context.close();
 });
 
+test('the rules table is a real dialog: focus goes in, stays in and comes back', async () => {
+  const { page, context, errors } = await open({ now: '2026-10-25T09:00:00+02:00', realStyles: true });
+  await readScreen(page);
+  const opener = page.getByRole('button', { name: /לוח הכללים/ });
+  const dialog = page.getByRole('dialog', { name: /שיר של יום לפי מנהג/ });
+  const focusIsIn = () => page.evaluate(() => !!document.querySelector('dialog').contains(document.activeElement));
+  const closers = {
+    escape: () => page.keyboard.press('Escape'),
+    button: () => dialog.getByRole('button', { name: 'סגור' }).click(),
+    backdrop: () => page.mouse.click(5, 5),
+  };
+  for (const [how, close] of Object.entries(closers)) {
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await dialog.waitFor();
+    assert.deepEqual(await dialog.boundingBox(), { x: 0, y: 0, width: 400, height: 900 });
+    assert.ok(await focusIsIn(), `${how}: focus did not go in`);
+    for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab']) {
+      await page.keyboard.press(key);
+      // from the dialog's ends the focus may pass through the browser's own controls (then <body> has it)
+      assert.ok(await focusIsIn() || await page.evaluate(() => document.activeElement === document.body), `${how}: ${key} reached the page behind`);
+    }
+    await dialog.getByText('יום כיפור').click(); // a tap on the table itself does not close it
+    assert.equal(await dialog.count(), 1);
+    await close();
+    await dialog.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => /לוח הכללים/.test(document.activeElement.textContent) && document.activeElement.tagName === 'BUTTON');
+    assert.ok(!(await page.evaluate(() => document.body.classList.contains('modal-open'))), how);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('the installed app opens offline with the last psalm it showed', async () => {
   const { page, context, setOffline } = await open({ now: '2026-10-25T09:00:00+02:00', serviceWorkers: 'allow' });
   await readScreen(page);
@@ -417,6 +450,62 @@ test('a failed Hebrew date conversion keeps the choice, says so, and tries again
   assert.equal(screen.hebrewSelects[1].label, 'ניסן');
   assert.equal(await dateAlert(page).count(), 0);
   assert.equal(await applyEnabled(page), false);
+  await context.close();
+});
+
+test('after a day fails to load, both it and the date before it can be chosen again', async () => {
+  let failing = false;
+  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fail: url => (failing && url.includes('/hebcal?') ? 'abort' : false) });
+  const shows = (day) => waitForScreen(page, s => isHebrewDate(s, day, 'תשפ״ז') && !s.error && s.verses.length > 0);
+  const failTomorrow = async () => {
+    failing = true;
+    await nextDay(page);
+    const screen = await waitForScreen(page, s => s.error);
+    failing = false;
+    assert.equal(screen.hebrewSelects[0].label, 'י״ד'); // the pickers still show the date before
+  };
+  await shows('י״ד');
+  await failTomorrow();
+  await hebrewSelect(page, 0).selectOption('15'); // the very date that failed
+  await applyDate(page);
+  await shows('ט״ו');
+
+  await prevDay(page);
+  await shows('י״ד');
+  await failTomorrow();
+  assert.equal(await applyEnabled(page), true); // back to the date the pickers show
+  await applyDate(page);
+  await shows('י״ד');
+  assert.equal(await applyEnabled(page), false);
+  await context.close();
+});
+
+test('until a date has loaded the Hebrew pickers are empty', async () => {
+  let failing = true;
+  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fail: url => (failing && url.includes('hebcal.com') ? 'abort' : false) });
+  let screen = await waitForScreen(page, s => s.error);
+  assert.deepEqual(screen.hebrewSelects.map(s => s.label), ['', '', '']);
+  assert.equal(await applyEnabled(page), false);
+  failing = false;
+  await page.getByRole('button', { name: 'נסה שוב' }).click();
+  screen = await waitForScreen(page, s => s.verses.length > 0);
+  assert.deepEqual(screen.hebrewSelects.map(s => s.label), ['י״ד', 'חשוון', 'ה׳ תשפ״ז']);
+  assert.equal(await page.locator('footer option[value=""]').count(), 0);
+  await context.close();
+});
+
+test('a temporary converter error for a 30th is reported, not shown as the 29th', async () => {
+  let failing = true;
+  const { page, context } = await open({ now: '2026-12-09T09:00:00+02:00', fail: url => (failing && url.includes('h2g=1') ? 'json-error' : false) }); // 29 Kislev 5787
+  await readScreen(page);
+  await nextDay(page); // 30 Kislev
+  await waitForScreen(page, s => isHebrewDate(s, 'ל׳', 'תשפ״ז') && s.verses.length > 0);
+  await hebrewSelect(page, 1).selectOption("Sh'vat"); // also has a 30th
+  await applyDate(page);
+  await dateAlert(page).waitFor();
+  failing = false;
+  await applyDate(page);
+  await waitForScreen(page, s => isHebrewDate(s, 'ל׳', 'תשפ״ז') && s.hebrewSelects[1].label === 'שבט' && s.verses.length > 0);
   await context.close();
 });
 
@@ -546,7 +635,7 @@ test('service worker: old Gra caches are removed, other apps on the site are lef
   await page.evaluate(() => navigator.serviceWorker.ready);
   const urls = await waitForCache(page, urls => !urls.some(u => u.startsWith('shir-shel-yom-cache-v2')), 'v2 removed');
   assert.ok(urls.some(u => u.startsWith('smartlearn-cache-v1 ')));
-  assert.ok(urls.some(u => u.startsWith('shir-shel-yom-cache-v4 ')));
+  assert.ok(urls.some(u => u.startsWith('shir-shel-yom-cache-v5 ')));
   assert.equal(await page.evaluate(() => localStorage.getItem('smartlearn-settings')), 'kept');
   await context.close();
 });
@@ -689,6 +778,27 @@ test('a converter answer without a date is an error too', async () => {
   screen = await waitForScreen(page, s => s.verses.length > 0);
   assert.ok(isHebrewDate(screen, 'י״ד', 'תשפ״ז'), screen.hebrewDate);
   assert.deepEqual(screen.hebrewSelects.map(s => s.label), ['י״ד', 'חשוון', 'ה׳ תשפ״ז']);
+  await context.close();
+});
+
+test('the message about a date that could not be shown goes once the day has loaded', async () => {
+  let failing = false;
+  const { page, context } = await open({
+    now: '2026-10-25T09:00:00+02:00',
+    fail: url => (failing && url.includes('hebcal.com') ? 'abort' : false),
+  });
+  await waitForScreen(page, s => s.verses.length > 0);
+  failing = true;
+  await page.getByTitle('יום הבא').click();
+  await waitForScreen(page, s => s.error !== '');
+  await applyDate(page); // the date still in the pickers: fails too
+  const message = page.getByText('לא ניתן להציג את התאריך שנבחר');
+  await message.waitFor();
+  failing = false;
+  await page.getByRole('button', { name: 'נסה שוב' }).click();
+  const screen = await waitForScreen(page, s => s.verses.length > 0 && s.error === '');
+  assert.deepEqual(screen.hebrewSelects.map(s => s.label), ['ט״ו', 'חשוון', 'ה׳ תשפ״ז']);
+  await message.waitFor({ state: 'detached', timeout: 3000 });
   await context.close();
 });
 
@@ -901,6 +1011,12 @@ test('a Gregorian date is shown only when "הצג" is pressed', async () => {
 
 const isDark = (page) => page.evaluate(() => document.documentElement.classList.contains('dark'));
 const themeColor = (page) => page.evaluate(() => document.querySelector('meta[name="theme-color"]').content);
+
+test('the page can be zoomed', async () => {
+  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00' });
+  assert.doesNotMatch(await page.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale|user-scalable/);
+  await context.close();
+});
 
 test('dark mode follows the device, and the choice made in the app is remembered', async () => {
   let { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', colorScheme: 'dark' });

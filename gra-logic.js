@@ -72,7 +72,9 @@
     if (y % 100 === 15) str += 'טו';
     else if (y % 100 === 16) str += 'טז';
     else str += tens[Math.floor((y % 100) / 10)] + units[y % 10];
-    return str.length > 1 ? 'ה׳ ' + str.slice(0, -1) + '״' + str.slice(-1) : 'ה׳ ' + str + '׳';
+    const thousands = getHebrewNumber(Math.floor(year / 1000));
+    if (!str) return thousands; // 6000
+    return `${thousands} ${str.length > 1 ? str.slice(0, -1) + '״' + str.slice(-1) : str + '׳'}`;
   };
 
   const isHebrewLeapYear = (year) => (7 * year + 1) % 19 < 7;

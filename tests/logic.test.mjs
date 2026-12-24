@@ -11,6 +11,8 @@ const {
   getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, isHebrewLeapYear,
 } = logic;
 
+const read = name => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+
 const TIME_ZONES = [
   'Asia/Jerusalem', 'UTC', 'Europe/London', 'Europe/Lisbon', 'Europe/Paris', 'America/New_York',
   'America/Los_Angeles', 'America/Sao_Paulo', 'Australia/Sydney', 'Pacific/Auckland',
@@ -148,6 +150,35 @@ test('Hebrew numerals match @hebcal/core', () => {
   for (let y = 5700; y < 5850; y++) assert.equal(getHebrewYearString(y), `ה׳ ${gematriya(y % 1000)}`, `year ${y}`);
 });
 
+test('Hebrew years of other millennia get their own thousands letter', () => {
+  for (const [year, text] of [[4898, 'ד׳ תתצ״ח'], [5001, 'ה׳ א׳'], [5000, 'ה׳'], [6000, 'ו׳'], [6001, 'ו׳ א׳'], [6015, 'ו׳ ט״ו'], [10787, 'י׳ תשפ״ז'], [13760, 'י״ג תש״ס']]) {
+    assert.equal(getHebrewYearString(year), text, `year ${year}`);
+  }
+});
+
+// The rules table in index.html is written by hand: check its Pesach rows against what the app shows
+test('the Pesach rows of the rules table agree with the app', () => {
+  const rows = [...read('index.html').matchAll(/<tr [^>]*><td[^>]*>([^<]*)<\/td><td[^>]*>([^<]*)<\/td>/g)].map(([, day, num]) => ({ day, num }));
+  const letters = 'אבגדהוש';
+  const psalm = (n, dow, diaspora) => getHolidayPsalm(`Pesach ${['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][n]}`, dow, diaspora).num;
+  const days = [["א' של פסח", 1, false], ['שני של פסח בחו"ל', 2, true], ['שביעי של פסח', 7, false], ['אחרון של פסח בחו"ל', 8, true],
+    ...[2, 3, 4, 5, 6].map(n => [`${letters[n - 2]}' חול המועד פסח`, n, false])];
+  let checked = 0;
+  for (const [name, n, diaspora] of days) {
+    const table = {};
+    for (const row of rows.filter(r => r.day.startsWith(name))) {
+      for (const [, letter] of row.day.slice(name.length).matchAll(/([א-ו])'/g)) table[letter] = row.num;
+    }
+    for (const first of [0, 2, 4, 6]) { // the first day of Pesach is a Sunday, Tuesday, Thursday or Shabbat
+      const dow = (first + n - 1) % 7;
+      if (dow === 6) continue;
+      assert.equal(table[letters[dow]], psalm(n, dow, diaspora), `${name}, day ${letters[dow]}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 25, `only ${checked} rows checked`);
+});
+
 test('isHebrewLeapYear', () => {
   const leap = [5779, 5782, 5784, 5787, 5790];
   for (let y = 5779; y <= 5790; y++) assert.equal(isHebrewLeapYear(y), leap.includes(y), String(y));
@@ -173,7 +204,6 @@ test('the service worker precaches the same library URLs index.html loads', () =
 
 test('index.html and sw.js ask for the current gra-logic.js', () => {
   // The number is the file's fingerprint: with it, a new page never gets the old file from the saved copies.
-  const read = name => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
   const wanted = `./gra-logic.js?v=${createHash('sha256').update(read('gra-logic.js')).digest('hex').slice(0, 8)}`;
   for (const file of ['index.html', 'sw.js']) {
     assert.deepEqual(read(file).match(/\.\/gra-logic\.js[^'"]*/g), [wanted], `${file}: gra-logic.js changed, so its address here should be ${wanted}`);

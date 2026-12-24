@@ -1,9 +1,9 @@
-const CACHE_NAME = 'shir-shel-yom-cache-v4'; // שינינו את שם הגרסה כדי לאלץ את הדפדפן לנקות את הישנה
+const CACHE_NAME = 'shir-shel-yom-cache-v5'; // שינינו את שם הגרסה כדי לאלץ את הדפדפן לנקות את הישנה
 
 const urlsToCache = [
   './',
   './index.html',
-  './gra-logic.js?v=2d759b46', // כמו ב-index.html
+  './gra-logic.js?v=e0420a05', // כמו ב-index.html
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
