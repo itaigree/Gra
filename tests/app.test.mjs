@@ -472,7 +472,7 @@ test('clearing the Gregorian date field keeps the current date', async () => {
 });
 
 test('if the app cannot start, a message with a retry link replaces the blank page', async () => {
-  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fail: url => (url.endsWith('/gra-logic.js') ? '404' : false) });
+  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fail: url => (url.includes('/gra-logic.js') ? '404' : false) });
   assert.match(await page.locator('#root').innerText(), /טוען/);
   assert.equal(await page.locator('#root a').getAttribute('href'), './');
   assert.equal(await page.locator('.boot-failed').isVisible(), false); // not announced while the app may still start
@@ -584,13 +584,39 @@ test('a server that never answers, with nothing saved: an error with a retry but
   let hang = true;
   const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fakeTimers: true, fail: url => (hang && /hebcal|sefaria/.test(url) ? 'hang' : false) });
   await page.getByText('מחשב זמנים ומועדים').waitFor();
-  await page.clock.fastForward(16000);
+  await page.clock.runFor(16000);
   let screen = await waitForScreen(page, s => s.error !== '');
   assert.match(screen.error, /שגיאה/);
   hang = false;
   await page.getByRole('button', { name: 'נסה שוב' }).click();
   screen = await waitForScreen(page, s => s.verses.length > 0);
   assert.deepEqual(crowned(screen), ['יום ראשון']);
+  await context.close();
+});
+
+test('an answer that arrives after the error is still shown', async () => {
+  for (const late of ['hebcal', 'sefaria']) {
+    const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fakeTimers: true, delay: url => (url.includes(late) ? 2500 : 0) });
+    await page.waitForSelector('main');
+    if (late === 'sefaria') await page.getByText('טוען פסוקים').waitFor();
+    else await page.getByText('מחשב זמנים ומועדים').waitFor();
+    await page.clock.runFor(16000);
+    assert.match((await waitForScreen(page, s => s.error !== '')).error, /שגיאה/, late);
+    const screen = await waitForScreen(page, s => s.verses.length > 0);
+    assert.equal(screen.error, '', late);
+    assert.deepEqual(crowned(screen), ['יום ראשון'], late);
+    await context.close();
+  }
+});
+
+test('leaving the app while it loads, and coming back later, is not an error', async () => {
+  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fakeTimers: true, delay: () => 1000 });
+  await page.getByText('מחשב זמנים ומועדים').waitFor();
+  await page.clock.fastForward(10 * 60 * 1000); // like a phone that froze the page: timers fire once, late
+  const screen = await readScreen(page); // waits until nothing is loading
+  assert.equal(screen.error, '');
+  assert.equal(screen.heading, 'פרק כד');
+  assert.equal(screen.verses.length, VERSE_COUNTS[24]);
   await context.close();
 });
 
@@ -902,7 +928,7 @@ test('dark mode follows the device, and the choice made in the app is remembered
 
 test('dark mode is on before the app has even started', async () => {
   // the app never starts here, so only the early script in <head> can have set it
-  const { page, context } = await open({ colorScheme: 'dark', fail: url => (url.endsWith('/gra-logic.js') ? '404' : false) });
+  const { page, context } = await open({ colorScheme: 'dark', fail: url => (url.includes('/gra-logic.js') ? '404' : false) });
   assert.equal(await isDark(page), true);
   assert.equal(await themeColor(page), '#1c1917');
   await context.close();

@@ -3,7 +3,7 @@ const CACHE_NAME = 'shir-shel-yom-cache-v4'; // שינינו את שם הגרס�
 const urlsToCache = [
   './',
   './index.html',
-  './gra-logic.js',
+  './gra-logic.js?v=2d759b46', // כמו ב-index.html
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
