@@ -1,9 +1,9 @@
-const CACHE_NAME = 'shir-shel-yom-cache-v3'; // שינינו את שם הגרסה כדי לאלץ את הדפדפן לנקות את הישנה
+const CACHE_NAME = 'shir-shel-yom-cache-v4'; // שינינו את שם הגרסה כדי לאלץ את הדפדפן לנקות את הישנה
 
 const urlsToCache = [
   './',
   './index.html',
-  './gra-logic.js',
+  './gra-logic.js?v=2d759b46', // כמו ב-index.html
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
@@ -52,6 +52,13 @@ self.addEventListener('activate', event => {
   );
 });
 
+// כמה מחכים לאינטרנט כשיש עותק שמור. קליטה חלשה לא נכשלת, היא פשוט לא עונה, ובלי הגבלה האפליקציה נשארת דף לבן.
+const NETWORK_WAIT_MS = 3000;
+// אחרי שחיכינו פעם אחת לשווא, בזמן הזה עונים מיד מהעותק השמור: פתיחה של האפליקציה היא כמה שלבים (דף, ספריות, לוח
+// שנה, טקסט), ובלי זה מחכים מחדש בכל שלב. תשובה מהירה מהאינטרנט מחזירה את ההמתנה הרגילה.
+const SLOW_NETWORK_MS = 60 * 1000;
+let slowUntil = 0;
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -65,8 +72,9 @@ self.addEventListener('fetch', event => {
   const fromCache = () => caches.open(CACHE_NAME).then(cache => cache.match(cacheKey, { ignoreVary: true }));
 
   // אסטרטגיית Network First: תמיד נסה להביא מהאינטרנט קודם כדי לקבל עדכונים
-  event.respondWith(
-    fetch(request)
+  const started = Date.now();
+  let arrived = false;
+  const network = fetch(request)
       .then(response => {
         if (response.status >= 400) {
           // שגיאת שרת (למשל 404 או 500): עדיף העותק השמור, אם יש כזה
@@ -77,11 +85,11 @@ self.addEventListener('fetch', event => {
         // בלעדיהם האפליקציה נפתחת באופליין כדף לבן. תשובה opaque (בלי CORS) אי אפשר לבדוק אם היא תקינה,
         // ולכן היא נשמרת רק אם עוד אין עותק.
         if (response.ok || response.type === 'opaque') {
+          // עונים רק אחרי שהעותק נשמר, כלומר כשהתשובה הגיעה כולה: בקליטה חלשה היא יכולה גם להיתקע באמצע.
           const responseToCache = response.clone();
-          const saving = caches.open(CACHE_NAME).then(cache => response.type === 'opaque'
+          return caches.open(CACHE_NAME).then(cache => response.type === 'opaque'
             ? cache.match(cacheKey, { ignoreVary: true }).then(cached => cached || cache.put(cacheKey, responseToCache))
-            : cache.put(cacheKey, responseToCache)).catch(() => {});
-          try { event.waitUntil(saving); } catch (e) { /* העותק נשמר בכל מקרה */ }
+            : cache.put(cacheKey, responseToCache)).catch(() => {}).then(() => response);
         }
         return response;
       })
@@ -89,5 +97,22 @@ self.addEventListener('fetch', event => {
         // אם ה-fetch נכשל (אין אינטרנט), נביא את מה ששמור בזיכרון
         return fromCache().then(cached => cached || Response.error());
       })
-  );
+      .then(response => {
+        arrived = true;
+        if (Date.now() - started < NETWORK_WAIT_MS) slowUntil = 0;
+        return response;
+      });
+
+  // האינטרנט לא ענה בזמן: העותק השמור, אם יש. אם אין, ממשיכים לחכות.
+  const savedCopy = new Promise(resolve => setTimeout(resolve, started < slowUntil ? 0 : NETWORK_WAIT_MS))
+    .then(() => arrived ? null : fromCache())
+    .then(cached => {
+      if (!cached || arrived) return network;
+      slowUntil = Date.now() + SLOW_NETWORK_MS;
+      return cached;
+    })
+    .catch(() => network);
+
+  event.respondWith(Promise.race([network, savedCopy]));
+  event.waitUntil(network); // תשובה שמגיעה באיחור עדיין מעדכנת את העותק השמור
 });

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { gematriya } from '@hebcal/core';
 import logic from '../gra-logic.js';
 
@@ -168,4 +169,13 @@ test('the service worker precaches the same library URLs index.html loads', () =
   const pageScripts = [...html.matchAll(/<script src="(https:[^"]+)"/g)].map(m => m[1]);
   const precached = [...sw.matchAll(/\['(https:[^']+)', '(?:no-)?cors'\]/g)].map(m => m[1]);
   assert.deepEqual(precached.sort(), pageScripts.sort());
+});
+
+test('index.html and sw.js ask for the current gra-logic.js', () => {
+  // The number is the file's fingerprint: with it, a new page never gets the old file from the saved copies.
+  const read = name => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+  const wanted = `./gra-logic.js?v=${createHash('sha256').update(read('gra-logic.js')).digest('hex').slice(0, 8)}`;
+  for (const file of ['index.html', 'sw.js']) {
+    assert.deepEqual(read(file).match(/\.\/gra-logic\.js[^'"]*/g), [wanted], `${file}: gra-logic.js changed, so its address here should be ${wanted}`);
+  }
 });

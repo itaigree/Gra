@@ -472,7 +472,7 @@ test('clearing the Gregorian date field keeps the current date', async () => {
 });
 
 test('if the app cannot start, a message with a retry link replaces the blank page', async () => {
-  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fail: url => (url.endsWith('/gra-logic.js') ? '404' : false) });
+  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fail: url => (url.includes('/gra-logic.js') ? '404' : false) });
   assert.match(await page.locator('#root').innerText(), /טוען/);
   assert.equal(await page.locator('#root a').getAttribute('href'), './');
   assert.equal(await page.locator('.boot-failed').isVisible(), false); // not announced while the app may still start
@@ -546,8 +546,94 @@ test('service worker: old Gra caches are removed, other apps on the site are lef
   await page.evaluate(() => navigator.serviceWorker.ready);
   const urls = await waitForCache(page, urls => !urls.some(u => u.startsWith('shir-shel-yom-cache-v2')), 'v2 removed');
   assert.ok(urls.some(u => u.startsWith('smartlearn-cache-v1 ')));
-  assert.ok(urls.some(u => u.startsWith('shir-shel-yom-cache-v3 ')));
+  assert.ok(urls.some(u => u.startsWith('shir-shel-yom-cache-v4 ')));
   assert.equal(await page.evaluate(() => localStorage.getItem('smartlearn-settings')), 'kept');
+  await context.close();
+});
+
+test('weak reception: servers that never answer are waited for once, and then the saved copies are used', async () => {
+  let hangs = () => false;
+  const { page, context, errors } = await open({ now: '2026-10-25T09:00:00+02:00', serviceWorkers: 'allow', fail: url => (hangs(url) ? 'hang' : false) });
+  await readScreen(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await readScreen(page);
+  const needed = ['babel', 'react-dom', 'tailwind', '/hebcal?', '/converter?', 'sefaria'];
+  await waitForCache(page, urls => needed.every(part => urls.some(u => u.includes(part))), needed.join());
+  // Only the calendar and the text; then everything, the page itself included.
+  for (const which of [url => /hebcal|sefaria/.test(url), () => true]) {
+    hangs = which;
+    const start = Date.now();
+    await page.goto(page.url(), { waitUntil: 'commit' });
+    await page.waitForSelector('main');
+    const screen = await readScreen(page);
+    const seconds = (Date.now() - start) / 1000;
+    assert.equal(screen.heading, 'פרק כד');
+    assert.equal(screen.verses.length, VERSE_COUNTS[24]);
+    assert.ok(seconds < 8, `${seconds} s`);
+    // A quick answer ends the "slow" minute, so the next round starts by waiting again.
+    hangs = () => false;
+    await page.reload();
+    await readScreen(page);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a server that never answers, with nothing saved: an error with a retry button, not an endless wait', async () => {
+  let hang = true;
+  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fakeTimers: true, fail: url => (hang && /hebcal|sefaria/.test(url) ? 'hang' : false) });
+  await page.getByText('מחשב זמנים ומועדים').waitFor();
+  await page.clock.runFor(16000);
+  let screen = await waitForScreen(page, s => s.error !== '');
+  assert.match(screen.error, /שגיאה/);
+  hang = false;
+  await page.getByRole('button', { name: 'נסה שוב' }).click();
+  screen = await waitForScreen(page, s => s.verses.length > 0);
+  assert.deepEqual(crowned(screen), ['יום ראשון']);
+  await context.close();
+});
+
+test('an answer that arrives after the error is still shown', async () => {
+  for (const late of ['hebcal', 'sefaria']) {
+    const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fakeTimers: true, delay: url => (url.includes(late) ? 2500 : 0) });
+    await page.waitForSelector('main');
+    if (late === 'sefaria') await page.getByText('טוען פסוקים').waitFor();
+    else await page.getByText('מחשב זמנים ומועדים').waitFor();
+    await page.clock.runFor(16000);
+    assert.match((await waitForScreen(page, s => s.error !== '')).error, /שגיאה/, late);
+    const screen = await waitForScreen(page, s => s.verses.length > 0);
+    assert.equal(screen.error, '', late);
+    assert.deepEqual(crowned(screen), ['יום ראשון'], late);
+    await context.close();
+  }
+});
+
+test('leaving the app while it loads, and coming back later, is not an error', async () => {
+  const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fakeTimers: true, delay: () => 1000 });
+  await page.getByText('מחשב זמנים ומועדים').waitFor();
+  await page.clock.fastForward(10 * 60 * 1000); // like a phone that froze the page: timers fire once, late
+  const screen = await readScreen(page); // waits until nothing is loading
+  assert.equal(screen.error, '');
+  assert.equal(screen.heading, 'פרק כד');
+  assert.equal(screen.verses.length, VERSE_COUNTS[24]);
+  await context.close();
+});
+
+test('back on today after looking at another day: the app follows today again', async () => {
+  const { page, context } = await open({ now: '2026-10-25T08:00:00+02:00', fakeTimers: true });
+  await readScreen(page);
+  await nextDay(page);
+  await waitForScreen(page, s => crowned(s)[0] === 'יום שני');
+  // Still on the other day: it stays there.
+  await page.clock.fastForward(2 * 60 * 1000);
+  assert.deepEqual(crowned(await readScreen(page)), ['יום שני']);
+  await prevDay(page);
+  await waitForScreen(page, s => crowned(s)[0] === 'יום ראשון');
+  await page.clock.fastForward(23 * 60 * 60 * 1000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const screen = await waitForScreen(page, s => crowned(s)[0] === 'יום שני');
+  assert.equal(screen.heading, 'פרק מח');
   await context.close();
 });
 
@@ -842,7 +928,7 @@ test('dark mode follows the device, and the choice made in the app is remembered
 
 test('dark mode is on before the app has even started', async () => {
   // the app never starts here, so only the early script in <head> can have set it
-  const { page, context } = await open({ colorScheme: 'dark', fail: url => (url.endsWith('/gra-logic.js') ? '404' : false) });
+  const { page, context } = await open({ colorScheme: 'dark', fail: url => (url.includes('/gra-logic.js') ? '404' : false) });
   assert.equal(await isDark(page), true);
   assert.equal(await themeColor(page), '#1c1917');
   await context.close();

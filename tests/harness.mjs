@@ -76,7 +76,7 @@ async function realTailwind() {
  *   now          frozen wall-clock time (anything new Date() accepts)
  *   delay(url)   ms to hold an API response (to force out-of-order responses)
  *   fail(url)    'abort' (network error) | '500' (HTML error page) | 'json-error' (200 with {error}) |
- *                '404' (for the app's own files) | falsy
+ *                '404' (for the app's own files) | 'hang' (never answers) | falsy
  *   serviceWorkers  'block' (default) or 'allow' to run sw.js
  *   fakeTimers   install a controllable clock (page.clock.fastForward) instead of only freezing the time
  *   colorScheme  'light' (default) or 'dark' device setting
@@ -95,6 +95,7 @@ export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', 
     if (ms) await new Promise(r => setTimeout(r, ms));
     const failure = fail(url);
     if (failure === 'abort') return route.abort('internetdisconnected');
+    if (failure === 'hang') return;
     if (failure === '500') return route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>Server Error</h1>' });
     if (failure === 'json-error') return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"error":"Too many requests"}' });
     const json = body();
@@ -110,8 +111,12 @@ export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', 
       const failure = fail(url);
       if (failure === '404') return route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not Found' });
       if (failure === 'abort') return route.abort('internetdisconnected');
+      if (failure === 'hang') return;
       return route.continue();
     }
+    // (an API request asks fail() only once, in respond: some tests count the calls)
+    const isApi = u.hostname === 'www.hebcal.com' || u.hostname === 'www.sefaria.org';
+    if (!isApi && fail(url) === 'hang') return;
     if (u.hostname === 'unpkg.com') {
       const file = u.pathname.includes('react-dom') ? 'react-dom/umd/react-dom.production.min.js'
         : u.pathname.includes('/react@') ? 'react/umd/react.production.min.js'

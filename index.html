@@ -32,8 +32,9 @@
     <!-- Babel (גרסה קבועה, כדי שגרסה חדשה לא תשבור את האתר) -->
     <script src="https://unpkg.com/@babel/standalone@8.0.9/babel.min.js" crossorigin></script>
 
-    <!-- חישוב השיר של היום (משותף לאתר ולבדיקות) -->
-    <script src="./gra-logic.js"></script>
+    <!-- חישוב השיר של היום (משותף לאתר ולבדיקות). v הוא טביעת האצבע של הקובץ, כדי שדף חדש לא יקבל בקליטה חלשה את
+         הקובץ הישן מהזיכרון. אחרי שינוי בקובץ מעדכנים כאן וב-sw.js; הבדיקות נכשלות אם שוכחים, ואומרות מה הערך החדש -->
+    <script src="./gra-logic.js?v=2d759b46"></script>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -203,6 +204,21 @@
             );
         };
 
+        // שרת שלא עונה 15 שניות (קליטה חלשה): onSlow מציג את ההודעה ואת כפתור "נסה שוב". הבקשה לא מבוטלת, ותשובה
+        // שמגיעה באיחור עדיין מוצגת. סופרים שניות שבהן הדף באמת רץ: הטלפון מקפיא אפליקציה ברקע, וטיימר אחד של
+        // 15 שניות היה נגמר ברגע שחוזרים אליה, לפני שהתשובה שכבר הגיעה מטופלת.
+        const SLOW_ANSWER_SECONDS = 15;
+        const fetchJson = async (url, onSlow) => {
+          let seconds = 0;
+          const timer = setInterval(() => { if (++seconds === SLOW_ANSWER_SECONDS) onSlow(); }, 1000);
+          try {
+            const res = await fetch(url);
+            return await res.json();
+          } finally {
+            clearInterval(timer);
+          }
+        };
+
         function App() {
           const [selectedDate, setSelectedDate] = useState('');
           const [dateMode, setDateMode] = useState('hebrew');
@@ -324,7 +340,7 @@
           };
 
           const selectDate = (dateStr) => {
-            followToday.current = false;
+            followToday.current = dateStr === getTodayDateStr(); // מי שחזר להיום ממשיך לעקוב אחריו
             discardDrafts();
             setSelectedDate(dateStr);
           };
@@ -351,10 +367,13 @@
 
           const applyHebrewDate = async (y, m, d) => {
             const request = ++hebrewDateRequest.current;
+            const showError = () => {
+              if (request === hebrewDateRequest.current) setDateError('לא ניתן להציג את התאריך שנבחר. בדקו את החיבור לאינטרנט ונסו שוב.');
+            };
             try {
-              const res = await fetch(`https://www.hebcal.com/converter?cfg=json&hy=${y}&hm=${encodeURIComponent(m)}&hd=${d}&h2g=1`);
-              const data = await res.json();
+              const data = await fetchJson(`https://www.hebcal.com/converter?cfg=json&hy=${y}&hm=${encodeURIComponent(m)}&hd=${d}&h2g=1`, showError);
               if (request !== hebrewDateRequest.current) return;
+              setDateError(null);
               // בחודש של 29 יום אין ל': עוברים ליום האחרון של החודש
               if (!data.gy && d === 30) return applyHebrewDate(y, m, 29);
               if (data.gy && data.gm && data.gd) {
@@ -367,13 +386,19 @@
               }
             } catch (err) { console.error("שגיאה בהמרת תאריך עברי", err); }
             // ההמרה נכשלה: הבחירה נשארת, ואפשר ללחוץ שוב על "הצג"
-            if (request === hebrewDateRequest.current) setDateError('לא ניתן להציג את התאריך שנבחר. בדקו את החיבור לאינטרנט ונסו שוב.');
+            showError();
           };
 
           const fetchEventsForDate = async () => {
             const request = ++eventsRequest.current;
             setLoadingEvents(true);
             setError(null);
+            const showError = () => {
+              if (request !== eventsRequest.current) return;
+              setHebrewDateStr('');
+              setError('אירעה שגיאה בטעינת הנתונים מהשרת. נסה שוב.');
+              setLoadingEvents(false);
+            };
 
             try {
               const { year, month } = parseDateStr(selectedDate);
@@ -381,16 +406,12 @@
               const hebcalUrl = `https://www.hebcal.com/hebcal?v=1&cfg=json&maj=on&min=on&mod=on&nx=on&year=${year}&month=${month}&c=off&geo=none&i=${isDiaspora ? 'off' : 'on'}`;
               const converterUrl = `https://www.hebcal.com/converter?cfg=json&date=${selectedDate}&g2h=1`;
               
-              const [hebcalRes, converterRes] = await Promise.all([
-                  fetch(hebcalUrl), fetch(converterUrl)
-              ]);
-              
-              const data = await hebcalRes.json();
-              const convData = await converterRes.json();
+              const [data, convData] = await Promise.all([fetchJson(hebcalUrl, showError), fetchJson(converterUrl, showError)]);
               if (request !== eventsRequest.current) return; // בינתיים נבחר תאריך אחר
               if (!Array.isArray(data.items)) throw new Error('Hebcal response without items');
               if (!(convData.hy && convData.hm && convData.hd)) throw new Error('Converter response without a date');
 
+              setError(null);
               setHebrewDateStr(convData.hebrew || '');
               setShownHebrew({ hy: convData.hy, hm: convData.hm, hd: convData.hd });
 
@@ -402,8 +423,7 @@
             } catch (err) {
               if (request !== eventsRequest.current) return;
               console.error("Fetch Events Error:", err);
-              setHebrewDateStr('');
-              setError('אירעה שגיאה בטעינת הנתונים מהשרת. נסה שוב.');
+              showError();
             } finally {
               if (request === eventsRequest.current) setLoadingEvents(false);
             }
@@ -412,10 +432,12 @@
           const fetchPsalmText = async (chapterInfo) => {
             const request = ++psalmRequest.current;
             setPsalmError(null);
+            const showError = () => {
+              if (request === psalmRequest.current) setPsalmError('אירעה שגיאה בטעינת פסוקי התהילים.');
+            };
             try {
               const sefariaUrl = `https://www.sefaria.org/api/texts/Psalms.${chapterInfo}?context=0&he=1`;
-              const sefariaRes = await fetch(sefariaUrl);
-              const sefariaData = await sefariaRes.json();
+              const sefariaData = await fetchJson(sefariaUrl, showError);
               if (request !== psalmRequest.current) return; // בינתיים נבחר פרק אחר
 
               if (sefariaData.he) {
@@ -431,7 +453,7 @@
             } catch(err) {
               if (request !== psalmRequest.current) return;
               console.error("Fetch Psalm Error:", err);
-              setPsalmError('אירעה שגיאה בטעינת פסוקי התהילים.');
+              showError();
             }
           };
 
