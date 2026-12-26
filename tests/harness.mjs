@@ -82,12 +82,13 @@ async function realTailwind() {
  *   colorScheme  'light' (default) or 'dark' device setting
  *   realStyles   load real Tailwind styles (for layout checks) instead of none
  *   width        viewport width (default 400)
+ *   isMobile     a phone's browser, which can enlarge text without the rest (text-size-adjust)
  *   saved        what localStorage holds from earlier visits, as { key: value }
  *   init         a function to run in the page before the app
  * Returns { context, page, errors, apiRequests, setOffline(bool) }; offline fails every request, local ones too.
  */
-export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', now, delay = () => 0, fail = () => false, serviceWorkers = 'block', fakeTimers = false, colorScheme = 'light', realStyles = false, width = 400, saved, init } = {}) {
-  const context = await browser.newContext({ timezoneId, serviceWorkers, colorScheme, viewport: { width, height: 900 } });
+export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', now, delay = () => 0, fail = () => false, serviceWorkers = 'block', fakeTimers = false, colorScheme = 'light', realStyles = false, width = 400, isMobile = false, saved, init } = {}) {
+  const context = await browser.newContext({ timezoneId, serviceWorkers, colorScheme, isMobile, viewport: { width, height: 900 } });
   const errors = [];
   const apiRequests = [];
   let offline = false;

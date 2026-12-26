@@ -413,36 +413,115 @@ test('when the time zone cannot be read, or nothing can be saved, the app still 
   await context.close();
 });
 
-test('every control of the header and of the ruling is large enough and nothing covers it, on phones and desktops (real styles)', async () => {
+const ruling = (page) => page.locator('[data-testid=ruling]');
+const HEADER_CONTROLS = ['מצב כהה', 'יום קודם', 'יום הבא', 'בארץ', 'בחו"ל'];
+
+test('every control of the header and of the ruling is there, large enough, and nothing covers it, on phones and desktops (real styles)', async () => {
+  const [morning, evening, chanukah] = ['2026-09-10T09:00:00+03:00', '2026-09-10T19:00:00+03:00', '2026-12-10T09:00:00+02:00'];
+  const otherPsalm = page => clickChip(page, 'דחנוכה');
   for (const width of [320, 360, 390, 768, 1280]) {
-    for (const [now, step] of [['2026-09-10T09:00:00+03:00', nextDay], ['2026-09-10T19:00:00+03:00', prevDay], ['2026-09-10T19:00:00+03:00', nextDay]]) {
+    // [now, what is done, the way back that turns up]
+    for (const [now, step, wayBack] of [
+      [morning, nextDay, 'חזרה להיום'], [evening, prevDay, 'לשיר של מחר'], [evening, nextDay, 'לשיר של מחר'], [chanukah, otherPsalm, 'חזרה לפרק קד'],
+    ]) {
       const { page, context } = await open({ now, realStyles: true, width });
       await readScreen(page);
       for (const move of [null, step]) {
         if (move) await move(page);
-        const problems = await page.evaluate(() => {
-          const found = [];
-          if (document.documentElement.scrollWidth > innerWidth) found.push(`page scrolls sideways (${document.documentElement.scrollWidth}px)`);
-          const buttons = [...document.querySelectorAll('header button, [data-testid=ruling] button')].filter(b => b.getAttribute('aria-label') !== 'מצב כהה');
-          for (const el of buttons) {
+        const { names, problems } = await page.evaluate(() => {
+          const names = [], problems = [];
+          if (document.documentElement.scrollWidth > innerWidth) problems.push(`page scrolls sideways (${document.documentElement.scrollWidth}px)`);
+          for (const el of document.querySelectorAll('header button, [data-testid=ruling] button')) {
             const box = el.getBoundingClientRect();
-            const name = el.textContent.trim();
-            if (box.height < 44 || box.width < 44) found.push(`${name} is ${box.width}x${box.height}`);
-            if (el.scrollWidth > el.clientWidth) found.push(`${name} does not fit`);
-            if (box.left < 0 || box.right > innerWidth) found.push(`${name} is off screen`);
-            const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-            if (!(hit === el || el.contains(hit))) found.push(`${name} is covered by ${hit?.textContent.trim() || hit?.tagName}`);
+            const name = el.getAttribute('aria-label') || el.textContent.trim();
+            names.push(name);
+            if (el.scrollWidth > el.clientWidth) problems.push(`${name} does not fit`);
+            if (box.left < 0 || box.right > innerWidth) problems.push(`${name} is off screen`);
+            // what a finger hits, not the size of the box: the tap area of a button inside a line of text is taller than the line
+            const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+            for (const [dx, dy] of [[0, 0], [-21.5, 0], [21.5, 0], [0, -21.5], [0, 21.5]]) {
+              const hit = document.elementFromPoint(x + dx, y + dy);
+              if (!(hit === el || el.contains(hit))) problems.push(`${name}: a tap ${dx},${dy} from its middle hits ${hit?.textContent.trim().slice(0, 30) || hit?.tagName}`);
+            }
           }
-          return found;
+          return { names, problems };
         });
-        assert.deepEqual(problems, [], `${width}px, ${now}`);
+        const where = `${width}px, ${now}, ${move ? 'after the step' : 'on opening'}`;
+        assert.deepEqual(names.sort(), [...HEADER_CONTROLS, 'לוח הכללים', ...(move ? [wayBack] : [])].sort(), where);
+        assert.deepEqual(problems, [], where);
       }
       await context.close();
     }
   }
 });
 
-const ruling = (page) => page.locator('[data-testid=ruling]');
+test('with larger text nothing in the header or around the ruling runs into anything else, and every button is the one under the finger (real styles)', async () => {
+  const sizes = {
+    // the browser's own text size: everything written in rem grows
+    browser: percent => { document.documentElement.style.fontSize = `${percent}%`; },
+    // the phone's text size: only the letters grow
+    phone: percent => {
+      const style = document.getElementById('text-size') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'text-size' }));
+      style.textContent = `* { text-size-adjust: ${percent}% !important; }`;
+    },
+  };
+  for (const width of [320, 390]) {
+    for (const [how, setSize] of Object.entries(sizes)) {
+      const { page, context } = await open({ now: '2026-12-10T09:00:00+02:00', realStyles: true, width, isMobile: how === 'phone' }); // three psalms
+      await readScreen(page);
+      const lineHeight = () => ruling(page).locator('button').last().evaluate(button => button.getBoundingClientRect().height);
+      const normal = await lineHeight();
+      for (const psalm of ['ראש חודש', 'דחנוכה']) { // the ruled one, with its principle, and another one, with the way back
+        await clickChip(page, psalm);
+        for (const percent of [125, 150, 200]) {
+          await page.evaluate(setSize, percent);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          const problems = await page.evaluate(() => {
+            const problems = [], pieces = [];
+            const add = (name, el, { left, right }, middle, height) => pieces.push({ name, el, left, right, top: middle - height / 2, bottom: middle + height / 2 });
+            const ruling = document.querySelector('[data-testid=ruling]');
+            const parts = [document.querySelector('header'), ...document.querySelectorAll('[data-testid=psalm-chip]'), ruling, document.querySelector('main h2')];
+            for (const part of parts) {
+              const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+              while (texts.nextNode()) {
+                const range = document.createRange();
+                range.selectNodeContents(texts.currentNode);
+                const el = texts.currentNode.parentElement;
+                // the letters themselves, about 0.7 of their size, without the empty part of the line
+                for (const line of range.getClientRects()) add(texts.currentNode.data.trim(), el, line, line.top + line.height / 2, parseFloat(getComputedStyle(el).fontSize) * 0.7);
+              }
+              for (const icon of part.querySelectorAll('svg')) {
+                const box = icon.getBoundingClientRect();
+                if (box.width) add(`the icon of ${icon.closest('button, h1, [data-testid]').textContent.trim() || 'the theme'}`, icon, box, box.top + box.height / 2, box.height - 4);
+              }
+            }
+            pieces.forEach((a, i) => pieces.slice(i + 1).forEach(b => {
+              if (a.el === b.el) return;
+              if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) problems.push(`${a.name} runs into ${b.name}`);
+            }));
+            for (const button of document.querySelectorAll('header button, [data-testid=ruling] button')) {
+              button.scrollIntoView({ block: 'center' });
+              const range = document.createRange();
+              range.selectNodeContents(button);
+              for (const line of range.getClientRects()) {
+                for (const height of [0.1, 0.5, 0.9]) {
+                  const hit = document.elementFromPoint(line.left + line.width / 2, line.top + line.height * height);
+                  if (!(hit === button || button.contains(hit))) problems.push(`a tap on ${button.textContent.trim() || 'the theme'} hits ${hit?.textContent.trim().slice(0, 30)}`);
+                }
+              }
+            }
+            return [...new Set(problems)];
+          });
+          assert.deepEqual(problems, [], `${width}px, ${percent}% by the ${how}, ${psalm}`);
+          assert.ok(await lineHeight() > normal * 1.2, `${how}: the text did grow`);
+        }
+        await page.evaluate(setSize, 100);
+      }
+      await context.close();
+    }
+  }
+});
+
 const rulingText = (page) => ruling(page).locator('svg + span, button, p').allTextContents();
 const chipStyles = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid=psalm-chip]')].map(chip =>
   [chip.textContent.trim(), { background: getComputedStyle(chip).backgroundColor, crown: chip.querySelector('svg') && getComputedStyle(chip.querySelector('svg')).stroke }])));
@@ -996,6 +1075,12 @@ test('the other texts are saved quietly: one at a time, stopping at the first fa
   assert.deepEqual(savedTexts(await cachedUrls(page)), ['Psalms.24', 'Psalms.48']); // stopped at the third
   assert.equal(apiRequests.filter(u => u.includes('Psalms.82')).length, 1);
   assert.deepEqual(await readScreen(page), before); // and the reader sees none of it
+  await nextDay(page); // showing another day does not start it again
+  await waitForScreen(page, s => s.heading === 'פרק מח' && s.verses.length > 0);
+  await backToToday(page).click();
+  await waitForScreen(page, s => s.heading === before.heading && s.verses.length > 0);
+  await page.waitForTimeout(300);
+  assert.equal(apiRequests.filter(u => u.includes('Psalms.82')).length, 1);
   assert.equal(await page.locator('[role=alert]').count(), 0);
 
   failing = false;

@@ -214,6 +214,13 @@
           </button>
         );
 
+        // כפתור בתוך שורת טקסט. גובהו הוא גובה האותיות, גם כשהן מוגדלות, ורק שטח הלחיצה (before) חורג מהשורה, עד 44px
+        const LineButton = ({ onClick, className, children }) => (
+          <button onClick={onClick} className={`relative px-2 rounded underline underline-offset-4 before:absolute before:inset-x-0 before:top-1/2 before:-translate-y-1/2 before:h-full before:min-h-[44px] ${className}`}>
+            {children}
+          </button>
+        );
+
         // שרת שלא עונה 15 שניות (קליטה חלשה): onSlow מציג את ההודעה ואת כפתור "נסו שוב". הבקשה לא מבוטלת, ותשובה
         // שמגיעה באיחור עדיין מוצגת. סופרים שניות שבהן הדף באמת רץ: הטלפון מקפיא אפליקציה ברקע, וטיימר אחד של
         // 15 שניות היה נגמר ברגע שחוזרים אליה, לפני שהתשובה שכבר הגיעה מטופלת.
@@ -511,20 +518,23 @@
               {isRulesModalOpen && <RulesModal onClose={() => setIsRulesModalOpen(false)} />}
 
               <header className="bg-white dark:bg-stone-900 shadow-sm border-b border-stone-200 dark:border-stone-800 py-3 px-4 shrink-0 text-center relative z-10">
-                <button
-                    onClick={toggleTheme}
-                    aria-pressed={isDark}
-                    aria-label="מצב כהה"
-                    title="מצב כהה"
-                    className="absolute top-3 left-3 p-2 rounded-full text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800 transition-colors"
-                >
-                    {isDark ? <SunIcon size={20} /> : <MoonIcon size={20} />}
-                </button>
-                <div className="max-w-md mx-auto">
-                    <h1 className="flex justify-center items-center gap-2 text-3xl font-bold text-stone-800 dark:text-stone-100">
+                {/* לכפתור יש טור משלו, ולכן כותרת באותיות מוגדלות יורדת שורה ולא נכנסת מתחתיו. הטור הריק שממול שומר אותה באמצע */}
+                <div className="grid grid-cols-[1fr_auto_1fr]">
+                    <button
+                        onClick={toggleTheme}
+                        aria-pressed={isDark}
+                        aria-label="מצב כהה"
+                        title="מצב כהה"
+                        className="col-start-3 row-start-1 justify-self-end self-start -my-1 -me-2 p-3 rounded-full text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800 transition-colors"
+                    >
+                        {isDark ? <SunIcon size={20} /> : <MoonIcon size={20} />}
+                    </button>
+                    <h1 className="col-start-2 row-start-1 flex justify-center items-center gap-2 text-3xl font-bold text-stone-800 dark:text-stone-100">
                         <BookOpen size={26} strokeWidth={1.5} className="shrink-0 text-amber-700 dark:text-amber-500" />
                         שיר של יום
                     </h1>
+                </div>
+                <div className="max-w-md mx-auto">
                     <p className="text-stone-500 dark:text-stone-400 text-sm font-medium">לפי מנהג הגר"א מווילנא</p>
 
                     <div className="flex justify-between items-center gap-1 mt-3">
@@ -557,7 +567,7 @@
                             )}
                         </div>
 
-                        <div className="flex shrink-0 rounded-lg border border-stone-300 dark:border-stone-700">
+                        <div className="flex shrink-0 rounded-[8px] border border-stone-300 dark:border-stone-700">
                             {[[false, 'בארץ'], [true, 'בחו"ל']].map(([value, label]) => (
                                 <button
                                     key={label}
@@ -613,21 +623,24 @@
                          })}
                       </div>
 
-                      {/* הפסיקה במילים. לכפתורים כאן שטח לחיצה של 44px, שחורג מגובה השורה בלי להגדיל אותה */}
+                      {/* הפסיקה במילים */}
                       <div data-testid="ruling" className="mt-3 mb-4 pb-3 border-b border-stone-100 dark:border-stone-800 text-sm text-stone-600 dark:text-stone-300">
                         <div className="flex flex-wrap justify-center items-center gap-x-2">
                           <span className="flex items-center gap-1.5">
                             <Crown size={16} strokeWidth={2.5} className="shrink-0 text-amber-700 dark:text-amber-400" />
                             <span>{isRuledPsalm ? 'פסיקת הגר"א ליום זה' : `פסיקת הגר"א ליום זה היא פרק ${day.defaultEvent.num}`}</span>
                           </span>
-                          {!isRuledPsalm && (
-                            <button onClick={backToRuled} className="min-h-[44px] -my-3 px-2 font-medium text-amber-800 dark:text-amber-300 underline underline-offset-4">
-                              חזרה לפרק {day.defaultEvent.num}
-                            </button>
-                          )}
-                          <button onClick={() => setIsRulesModalOpen(true)} className="min-h-[44px] -my-3 px-2 underline underline-offset-4 hover:text-stone-900 dark:hover:text-white">
-                            לוח הכללים
-                          </button>
+                          {/* באותיות מוגדלות כל כפתור יורד לשורה משלו, והרווח מפריד בין שטחי הלחיצה */}
+                          <span className="flex flex-wrap justify-center gap-y-3">
+                            {!isRuledPsalm && (
+                              <LineButton onClick={backToRuled} className="font-medium text-amber-800 dark:text-amber-300">
+                                חזרה לפרק {day.defaultEvent.num}
+                              </LineButton>
+                            )}
+                            <LineButton onClick={() => setIsRulesModalOpen(true)} className="hover:text-stone-900 dark:hover:text-white">
+                              לוח הכללים
+                            </LineButton>
+                          </span>
                         </div>
                         {isRuledPsalm && day.principle && <p className="text-center text-xs min-[360px]:text-sm">{day.principle}</p>}
                       </div>
