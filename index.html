@@ -34,7 +34,7 @@
 
     <!-- חישוב השיר של היום (משותף לאתר ולבדיקות). v הוא טביעת האצבע של הקובץ, כדי שדף חדש לא יקבל בקליטה חלשה את
          הקובץ הישן מהזיכרון. אחרי שינוי בקובץ מעדכנים כאן וב-sw.js; הבדיקות נכשלות אם שוכחים, ואומרות מה הערך החדש -->
-    <script src="./gra-logic.js?v=1e5470ec"></script>
+    <script src="./gra-logic.js?v=0724c931"></script>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -75,7 +75,6 @@
         const Loader2 = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>;
         const AlertCircle = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>;
         const Crown = ({size=24, strokeWidth=2, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.518l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg>;
-        const ClockIcon = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>;
         const CalendarDays = ({size=24, className='', hidden}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} style={hidden ? {display: 'none'} : {}}><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg>;
         const ChevronRight = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m9 18 6-6-6-6"/></svg>;
         const ChevronLeft = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m15 18-6-6 6-6"/></svg>;
@@ -86,8 +85,8 @@
 
         const {
           getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, getMonthsOfYear, monthInYear,
-          getHebrewDate, getCivilDate, getHebrewDateLine, getDayEvents,
-          parseDateStr, addDays, getTodayDateStr, getDayPsalms, PSALM_TEXTS
+          getHebrewDate, getCivilDate, getHebrewDateLine, getDayEvents, HEBREW_MONTHS,
+          parseDateStr, addDays, getCivilToday, getTodayDateStr, getCivilDateLine, getRelativeDay, getDayPsalms, PSALM_TEXTS
         } = window.GraLogic;
 
         const YEARS_LIST = Array.from({length: 150}, (_, i) => 5700 + i);
@@ -264,6 +263,11 @@
           // התאריך שהמשתמש עבר אליו. כל עוד לא עבר (null), מוצג תמיד היום (גם כשחוזרים לאפליקציה למחרת, וגם אחרי 18:00)
           const [pickedDate, setPickedDate] = useState(null);
           const selectedDate = pickedDate || todayDate;
+          // כשהתאריך אינו זה שהאפליקציה מציגה מעצמה, זה כתוב לידו, יחד עם הדרך חזרה. המילה היא לפי התאריך של המכשיר, ולכן
+          // מי שחזר מ-18:00 ואילך ליום הנוכחי רואה "היום"
+          const isOtherDay = selectedDate !== todayDate;
+          const isEvening = todayDate !== getCivilToday(now);
+          const relativeDay = getRelativeDay(selectedDate, getCivilToday(now));
           const [dateMode, setDateMode] = useState('hebrew');
           const [isDiaspora, setIsDiaspora] = useState(() => {
             try { return localStorage.getItem(DIASPORA_KEY) === '1'; } catch (e) { return false; }
@@ -373,6 +377,15 @@
             fetchPsalmText(activeEvent.chapter);
           }, [activeEvent]);
 
+          // קורא מסך שומע פעם אחת כל מעבר ליום או לשיר אחר: 'ל׳ כסלו, ראש חודש, פרק קד'. מה שמוצג בפתיחה לא מוכרז
+          const summary = `${getHebrewNumber(day.hebrew.hd)} ${HEBREW_MONTHS.find(m => m.en === day.hebrew.hm).he}, ${activeEvent.name}, פרק ${activeEvent.num}`;
+          const lastSummary = useRef(summary);
+          const [announcement, setAnnouncement] = useState('');
+          useEffect(() => {
+            if (lastSummary.current !== summary) setAnnouncement(summary);
+            lastSummary.current = summary;
+          }, [summary]);
+
           // ביטול תאריך שנבחר ועוד לא הוצג
           const discardDrafts = () => {
             setHebrewDraft(null);
@@ -386,7 +399,11 @@
             discardDrafts();
           };
 
-          const handleToday = () => selectDate(getTodayDateStr());
+          const dateRef = useRef(null);
+          const backToToday = () => {
+            dateRef.current.focus({ preventScroll: true }); // הכפתור נעלם, והמיקוד נשאר ליד התאריך
+            selectDate(getTodayDateStr());
+          };
 
           const adjustDay = (amount) => {
             const dateStr = addDays(selectedDate, amount);
@@ -471,6 +488,8 @@
           return (
             <div className="min-h-screen bg-stone-100 dark:bg-stone-950 font-sans text-right flex flex-col" dir="rtl">
               
+              <p role="status" className="sr-only">{announcement}</p>
+
               {isRulesModalOpen && <RulesModal onClose={() => setIsRulesModalOpen(false)} />}
 
               <header className="bg-white dark:bg-stone-900 shadow-sm border-b border-stone-200 dark:border-stone-800 py-3 px-4 shrink-0 text-center relative z-10">
@@ -492,10 +511,30 @@
 
                     <div className="flex justify-between items-center gap-1 mt-3">
                         <DayButton icon={ChevronRight} label="יום קודם" onClick={() => adjustDay(-1)} />
-                        <div className="text-xl md:text-2xl font-serif text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 px-3 min-[360px]:px-5 py-1.5 rounded-full border border-amber-200 dark:border-amber-800 shadow-sm">
-                            {day.hebrewLine}
+                        <div ref={dateRef} tabIndex={-1} className="outline-none">
+                            <div className={`text-xl md:text-2xl font-serif px-3 min-[360px]:px-5 py-1.5 rounded-full border shadow-sm ${isOtherDay
+                                ? 'text-white bg-stone-700 border-stone-700 dark:text-stone-900 dark:bg-stone-200 dark:border-stone-200'
+                                : 'text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'}`}>
+                                {day.hebrewLine}
+                            </div>
+                            <p className="mt-1 text-xs min-[360px]:text-sm text-stone-600 dark:text-stone-300">{getCivilDateLine(selectedDate)}</p>
                         </div>
                         <DayButton icon={ChevronLeft} label="יום הבא" onClick={() => adjustDay(1)} />
+                    </div>
+
+                    <div className="flex justify-center items-center gap-2 mt-1 min-h-[44px] text-sm">
+                        {isOtherDay ? (
+                            <>
+                                <span data-testid="relative-day" className="font-bold text-stone-900 dark:text-stone-100">{relativeDay}</span>
+                                <button onClick={backToToday} className="min-h-[44px] px-3 rounded-lg font-medium text-amber-800 dark:text-amber-300 underline underline-offset-4 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors">
+                                    {isEvening ? 'לשיר של מחר' : 'חזרה להיום'}
+                                </button>
+                            </>
+                        ) : isEvening ? (
+                            <p className="text-xs text-stone-600 dark:text-stone-300">מ-18:00 מוצג השיר של מחר בבוקר</p>
+                        ) : (
+                            <p className="text-stone-600 dark:text-stone-300">היום</p>
+                        )}
                     </div>
                 </div>
               </header>
@@ -580,16 +619,6 @@
                 <div className="max-w-5xl mx-auto flex flex-col items-center gap-6">
                     
                     <div className="flex flex-col lg:flex-row justify-center items-center gap-4 w-full">
-                        <button 
-                          onClick={handleToday}
-                          className="flex items-center justify-center gap-2 bg-stone-700 hover:bg-stone-600 text-white px-5 py-2.5 rounded-lg text-sm transition-colors font-medium w-full lg:w-auto shrink-0 shadow-sm"
-                        >
-                          <ClockIcon size={16} />
-                          הצג את היום
-                        </button>
-
-                        <div className="h-8 w-px bg-stone-600 hidden lg:block"></div>
-
                         <div className="flex bg-stone-900 dark:bg-stone-950 p-1 rounded-lg w-full lg:w-auto shrink-0">
                           <button 
                             onClick={() => setDateMode('hebrew')} 

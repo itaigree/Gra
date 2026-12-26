@@ -139,11 +139,29 @@
     return formatDateStr(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
   };
 
-  // היום לפי השעון המקומי; מ-18:00 ואילך מציגים כבר את השיר של מחר
+  // התאריך הלועזי של היום, לפי השעון של המכשיר
+  const getCivilToday = (now = new Date()) => formatDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate());
+
+  // היום שמוצג מעצמו: היום לפי השעון המקומי; מ-18:00 ואילך מציגים כבר את השיר של מחר
   const getTodayDateStr = (now = new Date()) => {
-    const today = formatDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    const today = getCivilToday(now);
     return now.getHours() >= 18 ? addDays(today, 1) : today;
   };
+
+  const CIVIL_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+
+  // היום בשבוע והתאריך הלועזי, למשל 'יום חמישי, 22 באפריל 2027'
+  const getCivilDateLine = (dateStr) => {
+    const { year, month, day } = parseDateStr(dateStr);
+    return `יום ${HEBREW_DAY_NAMES[getDayOfWeek(dateStr)]}, ${day} ב${CIVIL_MONTHS[month - 1]} ${year}`;
+  };
+
+  // המילה שאומרת איפה התאריך ביחס להיום של המכשיר
+  const getRelativeDay = (dateStr, today) =>
+    dateStr === today ? 'היום'
+      : dateStr === addDays(today, -1) ? 'אתמול'
+      : dateStr === addDays(today, 1) ? 'מחר'
+      : 'לא היום';
 
   // === הלוח העברי, לפי החשבון הקבוע ===
   // מחושב כאן, בלי שרת, כדי שהאפליקציה תדע תמיד איזה יום היום, גם בלי קליטה. tests/calendar.test.mjs משווה כל יום
@@ -412,7 +430,8 @@
     PSALM_TEXTS, HEBREW_MONTHS,
     getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, isHebrewLeapYear, getMonthsOfYear, monthInYear,
     getHebrewDate, getCivilDate, getHebrewDateLine, getDayEvents,
-    parseDateStr, formatDateStr, getDayOfWeek, addDays, getTodayDateStr,
+    parseDateStr, formatDateStr, getDayOfWeek, addDays, getCivilToday, getTodayDateStr,
+    getCivilDateLine, getRelativeDay,
     getHolidayPsalm, getDayPsalms,
   };
 });

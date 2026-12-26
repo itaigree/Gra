@@ -14,6 +14,7 @@ const chipNames = (screen) => screen.chips.map(c => c.name);
 const clickChip = (page, name) => page.locator('[data-testid=psalm-chip]', { hasText: name }).click();
 const nextDay = (page) => page.getByRole('button', { name: 'יום הבא' }).click();
 const prevDay = (page) => page.getByRole('button', { name: 'יום קודם' }).click();
+const backToToday = (page) => page.getByRole('button', { name: 'חזרה להיום' });
 const showGregorian = (page) => page.getByRole('button', { name: 'לועזי' }).click();
 const hebrewSelect = (page, i) => page.locator('footer select').nth(i);
 const applyButton = (page) => page.getByRole('button', { name: 'הצג את התאריך שנבחר', exact: true });
@@ -330,7 +331,7 @@ test('an app left open moves on to the next day by itself, unless another date w
   await comeBack('2026-10-26T07:00:00+02:00');
   await page.waitForTimeout(500);
   assert.equal((await readScreen(page)).chips[0].name, 'יום שבת');
-  await page.getByRole('button', { name: 'הצג את היום' }).click();
+  await backToToday(page).click();
   await waitForScreen(page, s => s.chips[0]?.name === 'יום שני');
   await context.close();
 });
@@ -447,7 +448,7 @@ test('Hebrew date picks: the last choice wins, even when an earlier text is slow
 
   await hebrewSelect(page, 0).selectOption('25');
   await applyDate(page); // slow, and then the user goes back to today
-  await page.getByRole('button', { name: 'הצג את היום' }).click();
+  await backToToday(page).click();
   await page.waitForTimeout(2000);
   screen = await readScreen(page);
   assert.ok(screen.hebrewDate.startsWith('י״ד'), screen.hebrewDate);
@@ -938,6 +939,120 @@ test('the first and the last date the app can show stop the arrows, and nothing 
   await context.close();
 });
 
+// What the header says about the date shown: the civil date, the word beside it and the way back
+const dateState = (page) => page.evaluate(() => {
+  const header = document.querySelector('header');
+  const line = [...header.querySelectorAll('p')].map(p => p.textContent).find(text => /^יום .* \d{4}$/.test(text));
+  return {
+    line,
+    word: header.querySelector('[data-testid=relative-day]')?.textContent || '',
+    back: [...header.querySelectorAll('button')].map(b => b.textContent.trim()).find(text => text === 'חזרה להיום' || text === 'לשיר של מחר') || '',
+    evening: header.textContent.includes('מ-18:00 מוצג השיר של מחר בבוקר'),
+    pill: header.querySelector('.font-serif').className,
+  };
+});
+const statedAs = async (page, word, back, evening = false) => {
+  const state = await dateState(page);
+  assert.deepEqual({ word: state.word, back: state.back, evening: state.evening }, { word, back, evening });
+  return state;
+};
+
+test('the header names the weekday and the civil date, and marks a date that is not today, with the way back', async () => {
+  const { page, context, errors } = await open({ now: '2027-04-22T09:00:00+03:00' });
+  await readScreen(page);
+  const today = await statedAs(page, '', '');
+  assert.equal(today.line, 'יום חמישי, 22 באפריל 2027');
+  assert.equal(await page.getByRole('button', { name: 'הצג את היום' }).count(), 0); // nothing that does nothing
+
+  await nextDay(page);
+  const tomorrow = await statedAs(page, 'מחר', 'חזרה להיום');
+  assert.equal(tomorrow.line, 'יום שישי, 23 באפריל 2027');
+  assert.notEqual(tomorrow.pill, today.pill); // the date itself looks different too
+  await nextDay(page);
+  await statedAs(page, 'לא היום', 'חזרה להיום');
+  await backToToday(page).focus();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await dateState(page), today);
+  assert.match(await page.evaluate(() => document.activeElement.textContent), /22 באפריל 2027/); // the focus is on the date
+  await prevDay(page);
+  await statedAs(page, 'אתמול', 'חזרה להיום');
+  await nextDay(page); // back on today with the arrow
+  await statedAs(page, '', '');
+
+  await hebrewSelect(page, 2).selectOption('5788');
+  await applyDate(page);
+  await waitForScreen(page, s => isHebrewDate(s, 'ט״ו', 'תשפ״ח'));
+  await statedAs(page, 'לא היום', 'חזרה להיום');
+  await page.reload(); // opening again starts from today
+  await readScreen(page);
+  await statedAs(page, '', '');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('from 18:00 the words stay true: tomorrow is announced, and the civil today is "היום"', async () => {
+  const { page, context } = await open({ now: '2027-04-22T18:05:00+03:00' }); // Thursday evening
+  await readScreen(page);
+  const evening = await statedAs(page, '', '', true);
+  assert.equal(evening.line, 'יום שישי, 23 באפריל 2027');
+  await prevDay(page);
+  assert.equal((await statedAs(page, 'היום', 'לשיר של מחר')).line, 'יום חמישי, 22 באפריל 2027');
+  await prevDay(page);
+  await statedAs(page, 'אתמול', 'לשיר של מחר');
+  await page.getByRole('button', { name: 'לשיר של מחר' }).click();
+  assert.deepEqual(await dateState(page), evening);
+  await nextDay(page);
+  await statedAs(page, 'לא היום', 'לשיר של מחר');
+  // after midnight the evening's psalm is simply today's
+  await page.getByRole('button', { name: 'לשיר של מחר' }).click();
+  await comeBackAt(page, '2027-04-23T00:01:00+03:00');
+  await page.waitForFunction(() => !document.querySelector('header').textContent.includes('מ-18:00'));
+  assert.equal((await statedAs(page, '', '')).line, 'יום שישי, 23 באפריל 2027');
+  await context.close();
+});
+
+test('the mark turns up by itself when 18:00 or midnight passes, and when the app comes back days later', async () => {
+  const { page, context } = await open({ now: '2027-04-22T17:58:30+03:00', fakeTimers: true }); // Thursday
+  await readScreen(page);
+  await nextDay(page); // Friday, looked up on Thursday afternoon
+  await statedAs(page, 'מחר', 'חזרה להיום');
+  const wait = async (time, word) => {
+    await page.clock.fastForward(time);
+    await page.waitForFunction(word => (document.querySelector('[data-testid=relative-day]')?.textContent || '') === word, word);
+  };
+  await wait('02:00', ''); // 18:00: Friday is what the app shows by itself now
+  await statedAs(page, '', '', true);
+  await prevDay(page); // Thursday, and it is still Thursday
+  await statedAs(page, 'היום', 'לשיר של מחר');
+  await wait('06:01:00', 'אתמול'); // midnight
+  await statedAs(page, 'אתמול', 'חזרה להיום');
+  await page.clock.fastForward(3 * 24 * 60 * 60 * 1000); // the app was in the background for days
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction(() => document.querySelector('[data-testid=relative-day]')?.textContent === 'לא היום');
+  const state = await statedAs(page, 'לא היום', 'חזרה להיום');
+  assert.equal(state.line, 'יום חמישי, 22 באפריל 2027'); // the date that was picked stays
+  await context.close();
+});
+
+test('a change of day or psalm is announced once, and the first screen is not', async () => {
+  const { page, context } = await open({ now: '2026-12-09T09:00:00+02:00', delay: url => (url.includes('sefaria') ? 300 : 0) }); // 29 Kislev 5787
+  const status = page.locator('[role=status]');
+  assert.equal(await status.count(), 1);
+  await page.evaluate(() => {
+    window.said = [];
+    new MutationObserver(() => window.said.push(document.querySelector('[role=status]').textContent))
+      .observe(document.querySelector('[role=status]'), { childList: true, characterData: true, subtree: true });
+  });
+  await readScreen(page);
+  assert.equal(await status.textContent(), '');
+  await nextDay(page);
+  await waitForScreen(page, s => s.verses.length > 0 && s.heading === 'פרק קד');
+  await clickChip(page, 'דחנוכה');
+  await waitForScreen(page, s => s.verses.length > 0 && s.heading === 'פרק ל');
+  assert.deepEqual(await page.evaluate(() => window.said), ['ל׳ כסלו, ראש חודש, פרק קד', "ל׳ כסלו, ו' דחנוכה, פרק ל"]);
+  await context.close();
+});
+
 test('after "נסו שוב" the keyboard focus stays by the text', async () => {
   let failing = true;
   const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', fail: url => (failing && url.includes('sefaria') ? 'abort' : false) });
@@ -1144,7 +1259,7 @@ test('"today" while the text of a picked date is on its way puts the pickers bac
   await readScreen(page);
   await hebrewSelect(page, 0).selectOption('20');
   await applyDate(page);
-  await page.getByRole('button', { name: 'הצג את היום' }).click();
+  await backToToday(page).click();
   await page.waitForTimeout(2000);
   const screen = await readScreen(page);
   assert.deepEqual(screen.hebrewSelects.map(s => s.label), ['י״ד', 'חשוון', 'ה׳ תשפ״ז']);

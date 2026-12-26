@@ -135,6 +135,26 @@ test('getTodayDateStr uses the local date and moves to tomorrow from 18:00', () 
   }
 });
 
+test('the civil date line is written as in Hebrew, for every month and weekday', () => {
+  const months = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const weekday = new Intl.DateTimeFormat('he-IL', { weekday: 'long', timeZone: 'UTC' });
+  let date = '2026-12-25';
+  for (let i = 0; i < 400; i++, date = addDays(date, 1)) {
+    const day = new Date(`${date}T00:00:00Z`);
+    assert.equal(logic.getCivilDateLine(date), `${weekday.format(day)}, ${months.format(day)}`);
+  }
+  assert.equal(logic.getCivilDateLine('2027-04-22'), 'יום חמישי, 22 באפריל 2027');
+});
+
+test('the word beside the date is about the date of the device, at every hour', () => {
+  assert.equal(logic.getRelativeDay('2026-12-31', '2027-01-01'), 'אתמול');
+  assert.equal(logic.getRelativeDay('2027-01-01', '2027-01-01'), 'היום');
+  assert.equal(logic.getRelativeDay('2027-01-02', '2027-01-01'), 'מחר');
+  assert.equal(logic.getRelativeDay('2027-01-03', '2027-01-01'), 'לא היום');
+  assert.equal(logic.getRelativeDay('2026-12-30', '2027-01-01'), 'לא היום');
+  for (const hour of [0, 9, 17, 18, 23]) assert.equal(logic.getCivilToday(new Date(2027, 0, 31, hour, 59)), '2027-01-31');
+});
+
 test('getDayPsalms reads the weekday from the date string, in every time zone', () => {
   for (const tz of TIME_ZONES) {
     inTimeZone(tz, () => {

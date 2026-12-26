@@ -6,7 +6,7 @@ const TEXTS_CACHE = 'shir-shel-yom-texts';
 const urlsToCache = [
   './',
   './index.html',
-  './gra-logic.js?v=1e5470ec', // כמו ב-index.html
+  './gra-logic.js?v=0724c931', // כמו ב-index.html
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
