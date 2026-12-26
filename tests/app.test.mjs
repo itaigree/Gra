@@ -12,8 +12,8 @@ const open = (options) => openApp(browser, server.url, options);
 const crowned = (screen) => screen.chips.filter(c => c.graDefault).map(c => c.name);
 const chipNames = (screen) => screen.chips.map(c => c.name);
 const clickChip = (page, name) => page.locator('[data-testid=psalm-chip]', { hasText: name }).click();
-const nextDay = (page) => page.locator('button[title="יום הבא"]').click();
-const prevDay = (page) => page.locator('button[title="יום קודם"]').click();
+const nextDay = (page) => page.getByRole('button', { name: 'יום הבא' }).click();
+const prevDay = (page) => page.getByRole('button', { name: 'יום קודם' }).click();
 const showGregorian = (page) => page.getByRole('button', { name: 'לועזי' }).click();
 const hebrewSelect = (page, i) => page.locator('footer select').nth(i);
 const applyButton = (page) => page.getByRole('button', { name: 'הצג את התאריך שנבחר', exact: true });
@@ -891,6 +891,50 @@ test('while a text loads the chips, the heading, the focus and the scroll positi
   await waitForScreen(page, s => s.verses.length > 0);
   assert.equal(await chip.evaluate(el => el === document.activeElement), true);
   assert.equal(await page.evaluate(() => window.scrollY), 150);
+  await context.close();
+});
+
+test('the day arrows stay under the finger: a week of steps without scrolling, on narrow and wide screens', async () => {
+  for (const width of [320, 390, 1280]) {
+    // Tuesday 28 Kislev 5787: one to three chips, long psalms and short ones
+    const { page, context } = await open({ now: '2026-12-08T09:00:00+02:00', realStyles: true, width, delay: url => (url.includes('sefaria') ? 150 : 0) });
+    await readScreen(page);
+    const arrows = { next: page.getByRole('button', { name: 'יום הבא' }), prev: page.getByRole('button', { name: 'יום קודם' }) };
+    const place = async () => JSON.stringify([await arrows.prev.boundingBox(), await arrows.next.boundingBox()]);
+    const [prev, next, date] = [await arrows.prev.boundingBox(), await arrows.next.boundingBox(), await page.locator('header .font-serif').boundingBox()];
+    for (const box of [prev, next]) assert.ok(box.width >= 48 && box.height >= 48, `${width}px: ${JSON.stringify(box)}`);
+    assert.ok(prev.x >= date.x + date.width && next.x + next.width <= date.x, `${width}px: the previous day is on the right, the next on the left`);
+    assert.equal(await arrows.next.innerText(), 'יום הבא'); // the words are on screen, not only in a tooltip
+    const before = await place();
+    for (let step = 0; step < 7; step++) {
+      await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2); // the same spot each time
+      assert.equal(await place(), before, `${width}px, while day ${step + 1} loads`);
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      await readScreen(page);
+      assert.equal(await place(), before, `${width}px, day ${step + 1}`);
+    }
+    let screen = await waitForScreen(page, s => s.verses.length > 0);
+    assert.ok(isHebrewDate(screen, 'ה׳', 'תשפ״ז'), screen.hebrewDate); // 5 Tevet
+    // quick steps, before the texts arrive, with the keyboard: the focus stays on the arrow
+    await arrows.prev.focus();
+    for (let step = 0; step < 7; step++) await page.keyboard.press('Enter');
+    screen = await waitForScreen(page, s => isHebrewDate(s, 'כ״ח', 'תשפ״ז') && s.verses.length > 0);
+    assert.equal(screen.heading, 'פרק ל');
+    assert.equal(await arrows.prev.evaluate(el => el === document.activeElement), true);
+    await context.close();
+  }
+});
+
+test('the first and the last date the app can show stop the arrows, and nothing breaks', async () => {
+  const { page, context, errors } = await open({ now: '9999-12-31T09:00:00+02:00' });
+  let screen = await readScreen(page);
+  assert.ok(screen.hebrewDate.startsWith('כ״ח'), screen.hebrewDate);
+  await nextDay(page);
+  await page.waitForTimeout(200);
+  assert.equal((await readScreen(page)).hebrewDate, screen.hebrewDate);
+  await hebrewSelect(page, 0).selectOption('29'); // the next day too cannot be shown
+  assert.equal(await applyEnabled(page), false);
+  assert.deepEqual(errors, []);
   await context.close();
 });
 

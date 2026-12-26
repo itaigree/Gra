@@ -198,6 +198,14 @@
             );
         };
 
+        // החיצים שליד התאריך. לחיצות מהירות זו אחר זו הן מעבר על כמה ימים, ולא הגדלה של העמוד (touch-manipulation)
+        const DayButton = ({ icon: Icon, label, onClick }) => (
+          <button onClick={onClick} className="shrink-0 min-w-[56px] min-h-[52px] flex flex-col items-center justify-center rounded-lg text-xs font-medium whitespace-nowrap touch-manipulation text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800 transition-colors">
+            <Icon size={22} />
+            {label}
+          </button>
+        );
+
         // שרת שלא עונה 15 שניות (קליטה חלשה): onSlow מציג את ההודעה ואת כפתור "נסו שוב". הבקשה לא מבוטלת, ותשובה
         // שמגיעה באיחור עדיין מוצגת. סופרים שניות שבהן הדף באמת רץ: הטלפון מקפיא אפליקציה ברקע, וטיימר אחד של
         // 15 שניות היה נגמר ברגע שחוזרים אליה, לפני שהתשובה שכבר הגיעה מטופלת.
@@ -465,7 +473,7 @@
               
               {isRulesModalOpen && <RulesModal onClose={() => setIsRulesModalOpen(false)} />}
 
-              <header className="bg-white dark:bg-stone-900 shadow-sm border-b border-stone-200 dark:border-stone-800 py-6 px-4 shrink-0 text-center relative z-10">
+              <header className="bg-white dark:bg-stone-900 shadow-sm border-b border-stone-200 dark:border-stone-800 py-3 px-4 shrink-0 text-center relative z-10">
                 <button
                     onClick={toggleTheme}
                     aria-pressed={isDark}
@@ -475,15 +483,19 @@
                 >
                     {isDark ? <SunIcon size={20} /> : <MoonIcon size={20} />}
                 </button>
-                <div className="max-w-4xl mx-auto flex flex-col items-center">
-                    <div className="flex justify-center mb-3 text-amber-700 dark:text-amber-500">
-                        <BookOpen size={36} strokeWidth={1.5} />
-                    </div>
-                    <h1 className="text-3xl font-bold text-stone-800 dark:text-stone-100 mb-2">שיר של יום</h1>
-                    <p className="text-stone-500 dark:text-stone-400 mb-4 text-sm font-medium">לפי מנהג הגר"א מווילנא</p>
-                    
-                    <div className="text-xl md:text-2xl font-serif text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 px-6 py-2 rounded-full border border-amber-200 dark:border-amber-800 shadow-sm inline-block">
-                        {day.hebrewLine}
+                <div className="max-w-md mx-auto">
+                    <h1 className="flex justify-center items-center gap-2 text-3xl font-bold text-stone-800 dark:text-stone-100">
+                        <BookOpen size={26} strokeWidth={1.5} className="shrink-0 text-amber-700 dark:text-amber-500" />
+                        שיר של יום
+                    </h1>
+                    <p className="text-stone-500 dark:text-stone-400 text-sm font-medium">לפי מנהג הגר"א מווילנא</p>
+
+                    <div className="flex justify-between items-center gap-1 mt-3">
+                        <DayButton icon={ChevronRight} label="יום קודם" onClick={() => adjustDay(-1)} />
+                        <div className="text-xl md:text-2xl font-serif text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 px-3 min-[360px]:px-5 py-1.5 rounded-full border border-amber-200 dark:border-amber-800 shadow-sm">
+                            {day.hebrewLine}
+                        </div>
+                        <DayButton icon={ChevronLeft} label="יום הבא" onClick={() => adjustDay(1)} />
                     </div>
                 </div>
               </header>
@@ -491,7 +503,7 @@
               <main className="flex-grow flex flex-col p-4 md:p-8 relative max-w-4xl mx-auto w-full">
                     <div className="bg-white dark:bg-stone-900 rounded-2xl shadow-lg border border-stone-200 dark:border-stone-800 p-6 md:p-10 mb-8 animate-in fade-in duration-500">
                       
-                      <div className="flex flex-wrap justify-center gap-3 mb-10 border-b border-stone-100 dark:border-stone-800 pb-8">
+                      <div className="flex flex-wrap justify-center gap-3 mb-5 border-b border-stone-100 dark:border-stone-800 pb-4">
                          {day.events.map((ev, idx) => {
                             const isActive = activeEvent.name === ev.name;
                             return (
@@ -521,7 +533,7 @@
                          })}
                       </div>
 
-                      <div className="text-center mb-10">
+                      <div className="text-center mb-5">
                         <h2 ref={headingRef} tabIndex={-1} className="text-4xl md:text-5xl font-serif font-bold text-stone-800 dark:text-stone-100 tracking-tight outline-none">
                           פרק {activeEvent.num}
                         </h2>
@@ -595,17 +607,9 @@
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-1 w-full lg:w-auto">
-                            <button 
-                                onClick={() => adjustDay(-1)} 
-                                className="bg-stone-700 hover:bg-stone-600 p-2 lg:p-2.5 rounded-lg transition-colors text-stone-300 hover:text-white shrink-0"
-                                title="יום קודם"
-                            >
-                                <ChevronRight size={18} />
-                            </button>
-
+                        <div className="flex items-stretch gap-2 w-full lg:w-auto">
                             {dateMode === 'gregorian' ? (
-                              <div className="flex items-center gap-2 bg-stone-700 px-2 lg:px-4 py-2 rounded-lg flex-1 min-w-0 lg:flex-none lg:w-auto shadow-sm">
+                              <div className="flex items-center gap-2 bg-stone-700 px-3 lg:px-4 py-2 rounded-lg flex-1 min-w-0 lg:flex-none lg:w-auto shadow-sm">
                                 <Calendar className="text-stone-400 shrink-0 hidden lg:block" size={18} />
                                 <input 
                                   type="date" 
@@ -618,7 +622,7 @@
                                 />
                               </div>
                             ) : (
-                              <div className="flex items-center gap-1 lg:gap-2 bg-stone-700 px-2 py-2 rounded-lg text-white w-full lg:w-auto justify-center shadow-sm flex-1 lg:flex-none h-10 min-w-0 max-[359px]:text-sm">
+                              <div className="flex items-center gap-1 lg:gap-2 bg-stone-700 px-2 py-2 rounded-lg text-white w-full lg:w-auto justify-center shadow-sm flex-1 lg:flex-none min-h-[44px] min-w-0 max-[359px]:text-sm">
                                  <CalendarDays className="text-stone-400 shrink-0 hidden lg:block" size={18} />
                                  <select 
                                     value={hebrewPick.hd} 
@@ -655,17 +659,9 @@
                                 onClick={applyDate}
                                 aria-disabled={!datePending}
                                 aria-label="הצג את התאריך שנבחר"
-                                className={`px-2.5 lg:px-3 py-2 lg:py-2.5 rounded-lg text-sm font-medium transition-colors shrink-0 ${datePending ? 'bg-amber-700 hover:bg-amber-600 text-white shadow-sm' : 'bg-stone-700 text-stone-500 cursor-default'}`}
+                                className={`px-5 min-h-[44px] rounded-lg text-sm font-medium transition-colors shrink-0 ${datePending ? 'bg-amber-700 hover:bg-amber-600 text-white shadow-sm' : 'bg-stone-700 text-stone-500 cursor-default'}`}
                             >
                                 הצג
-                            </button>
-
-                            <button 
-                                onClick={() => adjustDay(1)} 
-                                className="bg-stone-700 hover:bg-stone-600 p-2 lg:p-2.5 rounded-lg transition-colors text-stone-300 hover:text-white shrink-0"
-                                title="יום הבא"
-                            >
-                                <ChevronLeft size={18} />
                             </button>
                         </div>
                         
