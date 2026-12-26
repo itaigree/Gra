@@ -1,4 +1,5 @@
 // הלוגיקה של בחירת שיר של יום לפי מנהג הגר"א, בלי React ובלי רשת.
+// כולל את הלוח העברי: התאריך, החגים וראשי החודשים.
 // נטען ע"י index.html (window.GraLogic) וע"י הבדיקות ב-Node (module.exports).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -79,6 +80,32 @@
 
   const isHebrewLeapYear = (year) => (7 * year + 1) % 19 < 7;
 
+  // חודשי השנה העברית. en הוא שם החודש כפי ש-Hebcal כותב אותו; pointed הוא השם המנוקד שבשורת התאריך
+  const HEBREW_MONTHS = [
+    { en: 'Tishrei', he: 'תשרי', pointed: 'תִּשְׁרֵי' },
+    { en: 'Cheshvan', he: 'חשוון', pointed: 'חֶשְׁוָן' },
+    { en: 'Kislev', he: 'כסלו', pointed: 'כִּסְלֵו' },
+    { en: 'Tevet', he: 'טבת', pointed: 'טֵבֵת' },
+    { en: "Sh'vat", he: 'שבט', pointed: 'שְׁבָט' },
+    { en: 'Adar', he: 'אדר', pointed: 'אֲדָר' },
+    { en: 'Adar I', he: "אדר א'", pointed: 'אֲדָר א׳' },
+    { en: 'Adar II', he: "אדר ב'", pointed: 'אֲדָר ב׳' },
+    { en: 'Nisan', he: 'ניסן', pointed: 'נִיסָן' },
+    { en: 'Iyyar', he: 'אייר', pointed: 'אִיָּיר' },
+    { en: 'Sivan', he: 'סיוון', pointed: 'סִיוָן' },
+    { en: 'Tamuz', he: 'תמוז', pointed: 'תַּמּוּז' },
+    { en: 'Av', he: 'אב', pointed: 'אָב' },
+    { en: 'Elul', he: 'אלול', pointed: 'אֱלוּל' },
+  ];
+
+  // בשנה מעוברת יש אדר א' ואדר ב', ובשנה פשוטה רק אדר
+  const getMonthsOfYear = (year) => HEBREW_MONTHS.filter(m =>
+    isHebrewLeapYear(year) ? m.en !== 'Adar' : !m.en.startsWith('Adar '));
+  // החודש שנבחר כפי שהוא קיים בשנה שנבחרה (הבחירה עצמה נשמרת, כך שאדר ב' חוזר כשחוזרים לשנה מעוברת)
+  const monthInYear = (year, month) => isHebrewLeapYear(year)
+    ? (month === 'Adar' ? 'Adar I' : month)
+    : (month.startsWith('Adar ') ? 'Adar' : month);
+
   // תאריכים נשמרים כמחרוזת YYYY-MM-DD. new Date('YYYY-MM-DD') מתפרש כחצות UTC, ולכן getDay()/getDate()
   // המקומיים נותנים את היום הקודם מערבית ל-UTC (אמריקה). כל החישובים כאן ב-UTC ואינם תלויים באזור הזמן.
   // Date.UTC מפרש שנים 0-99 כ-1900-1999, ולכן השנה נקבעת בנפרד
@@ -116,6 +143,123 @@
   const getTodayDateStr = (now = new Date()) => {
     const today = formatDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate());
     return now.getHours() >= 18 ? addDays(today, 1) : today;
+  };
+
+  // === הלוח העברי, לפי החשבון הקבוע ===
+  // מחושב כאן, בלי שרת, כדי שהאפליקציה תדע תמיד איזה יום היום, גם בלי קליטה. tests/calendar.test.mjs משווה כל יום
+  // בשנים 5700-5849, בארץ ובחו"ל, לספריות של Hebcal.
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  // מספר היום של א' בתשרי של שנת 1, כשיום 0 הוא 1.1.1970
+  const HEBREW_EPOCH = -2092590;
+
+  // הימים מתחילת המניין עד המולד של תשרי, כולל דחיית מולד זקן ודחיית לא אד"ו.
+  // מחודש לחודש עוברים 29 ימים, 12 שעות ו-793 חלקים (בשעה 1080 חלקים); 12084 הם החלקים של המולד הראשון ושל מולד זקן
+  const daysToMolad = (year) => {
+    const monthsBefore = Math.floor((235 * year - 234) / 19);
+    const day = 29 * monthsBefore + Math.floor((12084 + 13753 * monthsBefore) / 25920);
+    return (3 * (day + 1)) % 7 < 3 ? day + 1 : day;
+  };
+
+  // היום של א' בתשרי, כולל שתי הדחיות שנועדו לכך שלא תהיה שנה של 356 או של 382 ימים
+  const newYearDay = (year) => {
+    const [before, molad, after] = [year - 1, year, year + 1].map(daysToMolad);
+    const delay = after - molad === 356 ? 2 : molad - before === 382 ? 1 : 0;
+    return HEBREW_EPOCH + molad + delay;
+  };
+
+  // חודשי השנה עם מספר הימים בכל אחד. רק חשוון וכסלו משתנים משנה לשנה, לפי אורך השנה (353-355 או 383-385)
+  const FULL_MONTHS = ['Tishrei', "Sh'vat", 'Adar I', 'Nisan', 'Sivan', 'Av'];
+  const getMonthLengths = (year) => {
+    const lastDigit = (newYearDay(year + 1) - newYearDay(year)) % 10; // 3, 4 או 5
+    return getMonthsOfYear(year).map(({ en }) => {
+      const isFull = en === 'Cheshvan' ? lastDigit === 5 : en === 'Kislev' ? lastDigit !== 3 : FULL_MONTHS.includes(en);
+      return { hm: en, days: isFull ? 30 : 29 };
+    });
+  };
+
+  // התאריך העברי של תאריך לועזי: { hy, hm, hd }, למשל { hy: 5787, hm: 'Kislev', hd: 3 }
+  const getHebrewDate = (dateStr) => {
+    const { year, month, day } = parseDateStr(dateStr);
+    const dayNumber = toUtcDate(year, month, day).getTime() / DAY_MS;
+    let hy = year + 3760;
+    if (dayNumber >= newYearDay(hy + 1)) hy++;
+    let hd = dayNumber - newYearDay(hy) + 1;
+    for (const { hm, days } of getMonthLengths(hy)) {
+      if (hd <= days) return { hy, hm, hd };
+      hd -= days;
+    }
+  };
+
+  // התאריך הלועזי של תאריך עברי. ל' בחודש של 29 יום הוא היום האחרון של החודש.
+  // null כשהתאריך מחוץ לשנים שהאפליקציה יודעת להציג
+  const getCivilDate = (hy, hm, hd) => {
+    let dayNumber = newYearDay(hy) - 1;
+    for (const { hm: name, days } of getMonthLengths(hy)) {
+      if (name === hm) {
+        const d = new Date((dayNumber + Math.min(hd, days)) * DAY_MS);
+        const dateStr = formatDateStr(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+        return parseDateStr(dateStr) && dateStr;
+      }
+      dayNumber += days;
+    }
+    return null;
+  };
+
+  // שורת התאריך העברי, למשל ג׳ כִּסְלֵו תשפ״ז
+  const getHebrewDateLine = (dateStr) => {
+    const { hy, hm, hd } = getHebrewDate(dateStr);
+    const thousands = Math.floor(hy / 1000);
+    const letters = getHebrewVerseNumber(hy % 1000);
+    const year = (thousands === 5 ? '' : getHebrewVerseNumber(thousands) + '׳') +
+      (letters.length > 1 ? letters.slice(0, -1) + '״' + letters.slice(-1) : letters && letters + '׳');
+    return `${getHebrewNumber(hd)} ${HEBREW_MONTHS.find(m => m.en === hm).pointed} ${year}`;
+  };
+
+  // אירועי היום שהאפליקציה מגיבה להם (ראשי חודשים וחגים), באותם שמות ובאותה צורה ש-Hebcal מחזיר אותם
+  const getDayEvents = (dateStr, isDiaspora) => {
+    const { hy, hm, hd } = getHebrewDate(dateStr);
+    const roman = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+    const cholHamoed = (day) => day >= (isDiaspora ? 3 : 2) && day <= 6 ? ' (CH’’M)' : '';
+    const titles = [];
+
+    // ל' בחודש הוא היום הראשון של ראש החודש הבא; א' בתשרי הוא ראש השנה, ולא ראש חודש
+    const months = getMonthsOfYear(hy).map(m => m.en);
+    const newMonth = hd === 30 ? months[months.indexOf(hm) + 1] : hd === 1 && hm !== 'Tishrei' ? hm : null;
+    if (newMonth) titles.push(`Rosh Chodesh ${newMonth.replace("'", '’')}`);
+
+    if (hm === 'Tishrei') {
+      const day = hd - 14; // היום בחג הסוכות
+      if (hd === 1) titles.push(`Rosh Hashana ${hy}`);
+      if (hd === 2) titles.push('Rosh Hashana II');
+      if (hd === 10) titles.push('Yom Kippur');
+      if (day >= 1 && day <= 6) titles.push(`Sukkot ${roman[day]}${cholHamoed(day)}`);
+      if (day === 7) titles.push('Sukkot VII (Hoshana Raba)');
+      if (day === 8) titles.push('Shmini Atzeret');
+      if (day === 9 && isDiaspora) titles.push('Simchat Torah');
+    }
+
+    // היום הראשון של חנוכה, כ"ה בכסלו, נקרא לפי שני הנרות שמדליקים בערבו; ראו getHolidayPsalm
+    const chanukahDay = hm === 'Kislev' ? hd - 24
+      : hm === 'Tevet' ? hd - 24 + getMonthLengths(hy).find(m => m.hm === 'Kislev').days : 0;
+    if (chanukahDay >= 1 && chanukahDay <= 7) titles.push(`Chanukah: ${chanukahDay + 1} Candles`);
+    if (chanukahDay === 8) titles.push('Chanukah: 8th Day');
+
+    if (hm === 'Adar' || hm === 'Adar II') {
+      if (hd === 14) titles.push('Purim');
+      if (hd === 15) titles.push('Shushan Purim');
+    }
+
+    if (hm === 'Nisan') {
+      const day = hd - 14; // היום בחג הפסח
+      if (day >= 1 && day <= (isDiaspora ? 8 : 7)) titles.push(`Pesach ${roman[day]}${cholHamoed(day)}`);
+    }
+
+    if (hm === 'Sivan') {
+      if (hd === 6) titles.push(isDiaspora ? 'Shavuot I' : 'Shavuot');
+      if (hd === 7 && isDiaspora) titles.push('Shavuot II');
+    }
+
+    return titles.map(title => ({ title, date: dateStr }));
   };
 
   const getHolidayPsalm = (holidayName, dayOfWeek, isDiaspora) => {
@@ -256,9 +400,18 @@
     return { events, defaultEvent };
   };
 
+  // כל הפרקים וחלקי הפרקים שהאפליקציה יכולה להציג, בארץ ובחו"ל: ימי השבוע וראש חודש קודם, ואחריהם החגים לפי סדר השנה.
+  // לפי הרשימה הזו האפליקציה שומרת את הטקסטים מראש; הבדיקות משוות אותה לכל הימים בשנים 5700-5849
+  const PSALM_TEXTS = [
+    24, 48, 82, 94, 81, 93, 92, 104,
+    32, 76, 42, 29, 50, '94.16-23', '94.1-15', 12, 8, 30, 22, 114, 78, 80, 105, 135, 66, 18, 138, 19, 68,
+  ];
+
   return {
     REGULAR_DAYS, HEBREW_DAY_NAMES, ROSH_CHODESH, PESACH_SEQ, SUKKOT_CHM_SEQ, SUKKOT_CHM_SEQ_DIASPORA,
-    getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, isHebrewLeapYear,
+    PSALM_TEXTS, HEBREW_MONTHS,
+    getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, isHebrewLeapYear, getMonthsOfYear, monthInYear,
+    getHebrewDate, getCivilDate, getHebrewDateLine, getDayEvents,
     parseDateStr, formatDateStr, getDayOfWeek, addDays, getTodayDateStr,
     getHolidayPsalm, getDayPsalms,
   };

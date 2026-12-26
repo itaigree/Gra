@@ -1,11 +1,11 @@
 // Runs the real index.html in Chromium with every external request answered locally, so the
 // end-to-end tests need no network:
-//   hebcal.com/hebcal     -> @hebcal/core + @hebcal/rest-api (the libraries hebcal.com's API is built on)
-//   hebcal.com/converter  -> @hebcal/core HDate
 //   sefaria.org/api/texts -> placeholder verses ("תהלים <chapter> פסוק <verse>") with the real verse counts
 //   unpkg.com             -> react, react-dom and @babel/standalone from node_modules
 //   tailwind              -> empty stub, or (realStyles) the page's classes compiled with tailwindcss 3
 //   google fonts          -> empty stub
+//   hebcal.com            -> @hebcal/core + @hebcal/rest-api (the libraries hebcal.com's API is built on). The app no longer
+//                            asks it for anything; an installed copy of an older page, with today's sw.js, still does.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -146,7 +146,7 @@ export async function readScreen(page, timeout = 10000) {
     const screen = await page.evaluate(() => {
       const main = document.querySelector('main');
       const text = document.body.innerText;
-      if (!main || text.includes('מחשב זמנים ומועדים') || text.includes('טוען פסוקים')) return null;
+      if (!main || text.includes('טוען פסוקים')) return null;
       return {
         hebrewDate: document.querySelector('header .font-serif')?.textContent.trim() || '',
         chips: [...main.querySelectorAll('[data-testid=psalm-chip]')].map(b => ({
@@ -154,7 +154,7 @@ export async function readScreen(page, timeout = 10000) {
           active: b.getAttribute('aria-pressed') === 'true',
           graDefault: !!b.querySelector('[data-testid=gra-default]'),
         })),
-        heading: main.querySelector('h3')?.textContent.trim() || '',
+        heading: main.querySelector('h2')?.textContent.trim() || '',
         verses: [...main.querySelectorAll('[data-testid=verse]')].map(v => ({
           num: v.querySelector('span').textContent.trim(),
           text: v.querySelector('p').textContent.trim(),

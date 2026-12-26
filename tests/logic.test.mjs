@@ -1,4 +1,5 @@
 // Unit tests for gra-logic.js: Hebcal title parsing, time-zone-independent dates, Hebrew numerals.
+// (The Hebrew calendar itself is compared with Hebcal's libraries in calendar.test.mjs.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -140,6 +141,17 @@ test('getDayPsalms reads the weekday from the date string, in every time zone', 
       const { events, defaultEvent } = getDayPsalms('2026-10-24', [], false);
       assert.deepEqual(events.map(e => e.name), ['יום שבת'], tz);
       assert.equal(defaultEvent.chapter, 92, tz);
+    });
+  }
+});
+
+test('the Hebrew date and the events of a day are the same in every time zone', () => {
+  for (const tz of TIME_ZONES) {
+    inTimeZone(tz, () => {
+      assert.deepEqual(logic.getHebrewDate('2026-12-10'), { hy: 5787, hm: 'Kislev', hd: 30 }, tz);
+      assert.equal(logic.getHebrewDateLine('2026-12-10'), 'ל׳ כִּסְלֵו תשפ״ז', tz);
+      assert.equal(logic.getCivilDate(5787, 'Kislev', 30), '2026-12-10', tz);
+      assert.deepEqual(logic.getDayEvents('2026-12-10', false).map(e => e.title), ['Rosh Chodesh Tevet', 'Chanukah: 7 Candles'], tz);
     });
   }
 });
