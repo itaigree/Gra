@@ -157,6 +157,8 @@ test('the word beside the date is about the date of the device, at every hour', 
 
 test('the place by the time zone: Israel, also by its old names, and everything else is abroad', () => {
   for (const zone of ['Asia/Jerusalem', 'Asia/Tel_Aviv', 'Israel']) assert.equal(logic.isDiasporaTimeZone(zone), false, zone);
+  // a phone that sets its zone by its location may report one of these
+  for (const zone of ['Asia/Hebron', 'Asia/Gaza']) assert.equal(logic.isDiasporaTimeZone(zone), false, zone);
   for (const zone of ['America/New_York', 'Europe/London', 'UTC', 'Asia/Amman']) assert.equal(logic.isDiasporaTimeZone(zone), true, zone);
   for (const unknown of [undefined, null, '']) assert.equal(logic.isDiasporaTimeZone(unknown), false);
 });

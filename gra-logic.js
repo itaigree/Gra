@@ -163,9 +163,10 @@
       : dateStr === addDays(today, 1) ? 'מחר'
       : 'לא היום';
 
-  // המקום לפי אזור הזמן של המכשיר, לפתיחה הראשונה: האזור של ישראל, גם בשמותיו הישנים, הוא בארץ, וכל אזור אחר הוא בחו"ל.
-  // כשאי אפשר לדעת מה האזור: בארץ
-  const isDiasporaTimeZone = (timeZone) => !!timeZone && !['Asia/Jerusalem', 'Asia/Tel_Aviv', 'Israel'].includes(timeZone);
+  // המקום לפי אזור הזמן של המכשיר, לפתיחה הראשונה: האזור של ישראל, גם בשמותיו הישנים, הוא בארץ, וגם Asia/Hebron
+  // ו-Asia/Gaza, שמכשיר יכול לקבוע לפי המיקום שלו. כל אזור אחר הוא בחו"ל. כשאי אפשר לדעת מה האזור: בארץ
+  const ISRAEL_TIME_ZONES = ['Asia/Jerusalem', 'Asia/Tel_Aviv', 'Israel', 'Asia/Hebron', 'Asia/Gaza'];
+  const isDiasporaTimeZone = (timeZone) => !!timeZone && !ISRAEL_TIME_ZONES.includes(timeZone);
 
   // === הלוח העברי, לפי החשבון הקבוע ===
   // מחושב כאן, בלי שרת, כדי שהאפליקציה תדע תמיד איזה יום היום, גם בלי קליטה. tests/calendar.test.mjs משווה כל יום
