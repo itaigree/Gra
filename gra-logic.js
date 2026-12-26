@@ -422,6 +422,27 @@
     return { events, defaultEvent };
   };
 
+  // העקרונות שבלוח הכללים. הנוסח כתוב רק כאן, ומשמש גם את לוח הכללים וגם את השורה שמתחת לשירים של היום
+  const PRINCIPLES = {
+    onePsalm: 'אין אומרים שני מזמורים ביום אחד.',
+    roshChodesh: 'שיר של ראש חודש דוחה כל שיר אחר.',
+    shabbat: 'שיר של שבת דוחה שיר של יום טוב ושל חנוכה.',
+  };
+
+  // העיקרון שהכריע ביום הזה, או null כשאף אחד מהם לא הכריע: ביום שיש בו שיר אחד, ובחג, בחנוכה, בפורים ובשושן פורים
+  // שאינם בשבת או בראש חודש. במקרים האלה לא נכתב נימוק: אין לו נוסח בלוח הכללים
+  const getDecidingPrinciple = (dateStr, items, isDiaspora) => {
+    const { events, defaultEvent } = getDayPsalms(dateStr, items, isDiaspora);
+    if (events.length < 2) return null;
+    if (defaultEvent.name === ROSH_CHODESH.name) return PRINCIPLES.roshChodesh;
+    const dayOfWeek = getDayOfWeek(dateStr);
+    const isHoliday = items.some(item => {
+      const psalm = item.date === dateStr && getHolidayPsalm(item.title, dayOfWeek, isDiaspora);
+      return psalm && !psalm.optional;
+    });
+    return dayOfWeek === 6 && isHoliday ? PRINCIPLES.shabbat : null;
+  };
+
   // כל הפרקים וחלקי הפרקים שהאפליקציה יכולה להציג, בארץ ובחו"ל: ימי השבוע וראש חודש קודם, ואחריהם החגים לפי סדר השנה.
   // לפי הרשימה הזו האפליקציה שומרת את הטקסטים מראש; הבדיקות משוות אותה לכל הימים בשנים 5700-5849
   const PSALM_TEXTS = [
@@ -431,11 +452,11 @@
 
   return {
     REGULAR_DAYS, HEBREW_DAY_NAMES, ROSH_CHODESH, PESACH_SEQ, SUKKOT_CHM_SEQ, SUKKOT_CHM_SEQ_DIASPORA,
-    PSALM_TEXTS, HEBREW_MONTHS,
+    PSALM_TEXTS, HEBREW_MONTHS, PRINCIPLES,
     getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, isHebrewLeapYear, getMonthsOfYear, monthInYear,
     getHebrewDate, getCivilDate, getHebrewDateLine, getDayEvents,
     parseDateStr, formatDateStr, getDayOfWeek, addDays, getCivilToday, getTodayDateStr,
     getCivilDateLine, getRelativeDay, isDiasporaTimeZone,
-    getHolidayPsalm, getDayPsalms,
+    getHolidayPsalm, getDayPsalms, getDecidingPrinciple,
   };
 });

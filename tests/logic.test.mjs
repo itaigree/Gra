@@ -182,6 +182,20 @@ test('the Hebrew date and the events of a day are the same in every time zone', 
   }
 });
 
+test('the principles are written once, and the rules table shows the same sentences', () => {
+  const { PRINCIPLES } = logic;
+  assert.deepEqual(PRINCIPLES, {
+    onePsalm: 'אין אומרים שני מזמורים ביום אחד.',
+    roshChodesh: 'שיר של ראש חודש דוחה כל שיר אחר.',
+    shabbat: 'שיר של שבת דוחה שיר של יום טוב ושל חנוכה.',
+  });
+  const html = read('index.html');
+  for (const [name, sentence] of Object.entries(PRINCIPLES)) {
+    assert.ok(!html.includes(sentence), `${name} is written in index.html too`);
+    assert.ok(html.includes(`{PRINCIPLES.${name}}`), `${name} is missing from the rules table`);
+  }
+});
+
 test('Hebrew numerals match @hebcal/core', () => {
   for (let n = 1; n <= 30; n++) assert.equal(getHebrewNumber(n), gematriya(n), `day ${n}`);
   for (let n = 1; n <= 176; n++) assert.equal(getHebrewVerseNumber(n), gematriya(n).replace(/[׳״]/g, ''), `verse ${n}`);

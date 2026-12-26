@@ -11,8 +11,8 @@ import { hebcalJson } from './hebcal-mock.mjs';
 import logic from '../gra-logic.js';
 
 const {
-  getDayPsalms, getHolidayPsalm, getDayEvents, getHebrewDate, getHebrewDateLine, getCivilDate, getMonthsOfYear,
-  formatDateStr, parseDateStr, HEBREW_DAY_NAMES, PSALM_TEXTS,
+  getDayPsalms, getHolidayPsalm, getDecidingPrinciple, getDayEvents, getHebrewDate, getHebrewDateLine, getCivilDate, getMonthsOfYear,
+  formatDateStr, parseDateStr, HEBREW_DAY_NAMES, PSALM_TEXTS, PRINCIPLES,
 } = logic;
 const { TISHREI, NISAN, SIVAN, KISLEV, ADAR_I, ADAR_II } = months;
 const [SUN, MON, TUE, WED, THU, FRI, SAT] = [0, 1, 2, 3, 4, 5, 6];
@@ -138,7 +138,7 @@ function sweep(isDiaspora) {
   const start = new HDate(1, TISHREI, 5700).greg();
   const end = new HDate(29, months.ELUL, 5849).greg();
   const monthCache = new Map();
-  const failures = [], calendarFailures = [], texts = new Set();
+  const failures = [], calendarFailures = [], principleFailures = [], texts = new Set();
   let days = 0;
   for (let t = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
     t <= Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()); t += 86400000) {
@@ -163,6 +163,13 @@ function sweep(isDiaspora) {
     const own = getDayPsalms(dateStr, ownEvents, isDiaspora);
     if (!isDeepStrictEqual(own, { events, defaultEvent })) calendarFailures.push(`${dateStr}: ${JSON.stringify(own)}, not ${JSON.stringify({ events, defaultEvent })}`);
     calendarFailures.push(...dateFailures(dateStr, hd));
+
+    // the principle beside the ruling: Rosh Chodesh over anything, Shabbat over a festival or Chanukah, and no other reason
+    const isRoshChodesh = want.chips.includes('ראש חודש');
+    const overHoliday = g.getUTCDay() === SAT && want.chips.length > 1 && !want.chips.includes(SHUSHAN_PURIM);
+    const wantedPrinciple = isRoshChodesh ? PRINCIPLES.roshChodesh : overHoliday ? PRINCIPLES.shabbat : null;
+    const principle = getDecidingPrinciple(dateStr, ownEvents, isDiaspora);
+    if (principle !== wantedPrinciple) principleFailures.push(`${dateStr} [${want.chips.join(', ')}]: ${principle}, not ${wantedPrinciple}`);
     const got = { chips: events.map(e => e.name), psalm: defaultEvent.chapter };
     days++;
     for (const e of events) {
@@ -181,7 +188,7 @@ function sweep(isDiaspora) {
         `expected ${want.psalm} [${want.chips.join(', ')}] got ${got.psalm} [${got.chips.join(', ')}]`);
     }
   }
-  return { days, failures, calendarFailures, texts };
+  return { days, failures, calendarFailures, principleFailures, texts };
 }
 
 const sweeps = new Map();
@@ -205,6 +212,13 @@ for (const isDiaspora of [false, true]) {
     assert.equal(calendarFailures.length, 0, `${calendarFailures.length} differences, e.g.:\n${calendarFailures.slice(0, 25).join('\n')}`);
   });
 }
+
+test('the principle beside the ruling is given on the right days only, 5700-5849', () => {
+  for (const isDiaspora of [false, true]) {
+    const { principleFailures } = sweepOnce(isDiaspora);
+    assert.equal(principleFailures.length, 0, `${principleFailures.length} wrong days, e.g.:\n${principleFailures.slice(0, 25).join('\n')}`);
+  }
+});
 
 test('the texts saved ahead are exactly those the app can choose, 5700-5849', () => {
   const chosen = new Set([false, true].flatMap(isDiaspora => [...sweepOnce(isDiaspora).texts]));

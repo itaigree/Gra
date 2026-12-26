@@ -413,7 +413,7 @@ test('when the time zone cannot be read, or nothing can be saved, the app still 
   await context.close();
 });
 
-test('every header control is large enough and nothing covers it, on phones and desktops (real styles)', async () => {
+test('every control of the header and of the ruling is large enough and nothing covers it, on phones and desktops (real styles)', async () => {
   for (const width of [320, 360, 390, 768, 1280]) {
     for (const [now, step] of [['2026-09-10T09:00:00+03:00', nextDay], ['2026-09-10T19:00:00+03:00', prevDay], ['2026-09-10T19:00:00+03:00', nextDay]]) {
       const { page, context } = await open({ now, realStyles: true, width });
@@ -423,7 +423,7 @@ test('every header control is large enough and nothing covers it, on phones and 
         const problems = await page.evaluate(() => {
           const found = [];
           if (document.documentElement.scrollWidth > innerWidth) found.push(`page scrolls sideways (${document.documentElement.scrollWidth}px)`);
-          const buttons = [...document.querySelectorAll('header button')].filter(b => b.getAttribute('aria-label') !== 'מצב כהה');
+          const buttons = [...document.querySelectorAll('header button, [data-testid=ruling] button')].filter(b => b.getAttribute('aria-label') !== 'מצב כהה');
           for (const el of buttons) {
             const box = el.getBoundingClientRect();
             const name = el.textContent.trim();
@@ -442,10 +442,124 @@ test('every header control is large enough and nothing covers it, on phones and 
   }
 });
 
+const ruling = (page) => page.locator('[data-testid=ruling]');
+const rulingText = (page) => ruling(page).locator('svg + span, button, p').allTextContents();
+const chipStyles = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid=psalm-chip]')].map(chip =>
+  [chip.textContent.trim(), { background: getComputedStyle(chip).backgroundColor, crown: chip.querySelector('svg') && getComputedStyle(chip.querySelector('svg')).stroke }])));
+
+test('the ruling is put into words, with the principle only where one of the printed principles decided', async () => {
+  const SAYS = 'פסיקת הגר"א ליום זה';
+  for (const [now, chips, principle] of [
+    ['2026-10-25', 1, null], // an ordinary Sunday
+    ['2026-11-11', 2, 'שיר של ראש חודש דוחה כל שיר אחר.'], // Rosh Chodesh on a weekday
+    ['2026-12-10', 3, 'שיר של ראש חודש דוחה כל שיר אחר.'], // ...and in Chanukah
+    ['2027-02-06', 1, null], // an ordinary Shabbat
+    ['2026-12-05', 2, 'שיר של שבת דוחה שיר של יום טוב ושל חנוכה.'], // Shabbat Chanukah
+    ['2026-09-26', 2, 'שיר של שבת דוחה שיר של יום טוב ושל חנוכה.'], // the first day of Sukkot on Shabbat
+    ['2026-12-08', 2, null], // Chanukah on a weekday
+    ['2026-09-29', 2, null], // Chol HaMoed on a weekday
+    ['2027-03-23', 2, null], // Purim
+    ['2027-03-24', 2, null], // Shushan Purim
+    ['2025-03-15', 2, null], // Shushan Purim on Shabbat
+  ]) {
+    const { page, context } = await open({ now: `${now}T09:00:00+02:00` });
+    const screen = await readScreen(page);
+    assert.equal(screen.chips.length, chips, now);
+    assert.deepEqual(await rulingText(page), [SAYS, 'לוח הכללים', ...(principle ? [principle] : [])], now);
+    assert.equal(await ruling(page).locator('svg').count(), 1); // the crown is in front of its meaning
+    await context.close();
+  }
+});
+
+test('another psalm of the day: a neutral chip, a gold crown on the ruled one, and a line that leads back', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const { page, context } = await open({ now: '2026-12-10T09:00:00+02:00', realStyles: true, colorScheme }); // 30 Kislev 5787
+    await readScreen(page);
+    const settled = () => page.waitForFunction(() => document.getAnimations().length === 0);
+    const before = await chipStyles(page);
+    await clickChip(page, 'דחנוכה');
+    await waitForScreen(page, s => s.heading === 'פרק ל' && s.verses.length > 0);
+    await settled();
+    assert.deepEqual(await rulingText(page), ['פסיקת הגר"א ליום זה היא פרק קד', 'חזרה לפרק קד', 'לוח הכללים']);
+    const other = await chipStyles(page);
+    assert.equal(other['ראש חודש'].crown, before['ראש חודש'].crown, colorScheme); // the crown does not fade
+    assert.notEqual(other["ו' דחנוכה"].background, before['ראש חודש'].background, colorScheme); // not the gold of the ruled one
+    assert.notEqual(other["ו' דחנוכה"].background, before["ו' דחנוכה"].background, colorScheme); // and not an unselected one
+
+    await page.getByRole('button', { name: 'חזרה לפרק קד' }).focus();
+    await page.keyboard.press('Enter');
+    const screen = await waitForScreen(page, s => s.heading === 'פרק קד' && s.verses.length > 0);
+    assert.deepEqual(screen.chips.filter(c => c.active).map(c => c.name), ['ראש חודש']);
+    assert.equal((await rulingText(page))[0], 'פסיקת הגר"א ליום זה');
+    assert.match(await page.evaluate(() => document.activeElement.textContent), /ראש חודש/); // the focus is on the ruled chip
+    await context.close();
+  }
+});
+
+test('when the weekday psalm is the ruled psalm too, the line does not call it another psalm', async () => {
+  const { page, context } = await open({ now: '2026-10-01T09:00:00+03:00' }); // Thursday 20 Tishrei: 81 on both counts
+  await readScreen(page);
+  await clickChip(page, 'יום חמישי');
+  const screen = await waitForScreen(page, s => s.chips[0].active);
+  assert.equal(screen.heading, 'פרק פא');
+  assert.deepEqual(await rulingText(page), ['פסיקת הגר"א ליום זה', 'לוח הכללים']);
+  await context.close();
+});
+
+test('the crown stands out enough on every chip and beside the line, in both themes', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const { page, context } = await open({ now: '2026-12-10T09:00:00+02:00', realStyles: true, colorScheme });
+    await readScreen(page);
+    for (const chosen of ['ראש חודש', 'יום חמישי']) {
+      await clickChip(page, chosen);
+      await page.waitForFunction(() => document.getAnimations().length === 0);
+      const ratios = await page.evaluate(() => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+        const luminance = () => [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3)
+          .map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const paint = color => { canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); };
+        return [...document.querySelectorAll('main svg')].map(svg => {
+          const behind = [];
+          for (let el = svg.parentElement; el; el = el.parentElement) behind.unshift(getComputedStyle(el).backgroundColor);
+          behind.forEach(paint);
+          const back = luminance();
+          paint(getComputedStyle(svg).stroke);
+          const [light, dark] = [back, luminance()].sort((a, b) => b - a);
+          return (light + 0.05) / (dark + 0.05);
+        });
+      });
+      assert.equal(ratios.length, 2, `${colorScheme}: the crown of the chip and of the line`);
+      for (const ratio of ratios) assert.ok(ratio >= 3, `${colorScheme}, ${chosen}: ${ratio.toFixed(2)}:1`);
+    }
+    await context.close();
+  }
+});
+
+test('the first verse starts no lower than before the header and the ruling were put into words', async () => {
+  // [now, steps back or forward, how low the first verse was with the header of before]
+  for (const [now, step, limit] of [
+    ['2026-11-13T09:00:00+02:00', null, 457], ['2026-11-13T19:00:00+02:00', prevDay, 457], ['2026-11-11T09:00:00+02:00', null, 457],
+    ['2026-12-05T09:00:00+02:00', nextDay, 457], ['2026-12-05T09:00:00+02:00', null, 457], ['2026-12-10T09:00:00+02:00', prevDay, 457],
+    ['2026-12-10T09:00:00+02:00', null, 507],
+  ]) {
+    for (const width of [320, 390]) {
+      const { page, context } = await open({ now, realStyles: true, width }); // a first opening: the note about the place is there too
+      await readScreen(page);
+      if (step) await step(page);
+      await waitForScreen(page, s => s.verses.length > 0);
+      await page.waitForFunction(() => document.getAnimations().length === 0);
+      const top = await page.evaluate(() => document.querySelector('[data-testid=verse]').getBoundingClientRect().top + window.scrollY);
+      assert.ok(top <= limit, `${width}px, ${now}: the first verse starts at ${top}px`);
+      await context.close();
+    }
+  }
+});
+
 test('the rules table closes with Escape', async () => {
   const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00' });
   await readScreen(page);
-  await page.getByRole('button', { name: /לוח הכללים/ }).click();
+  await page.getByRole('button', { name: 'לוח הכללים', exact: true }).click();
   await page.getByRole('heading', { name: /שיר של יום לפי מנהג/ }).waitFor();
   assert.ok(await page.evaluate(() => document.body.classList.contains('modal-open')));
   await page.keyboard.press('Escape');
@@ -457,7 +571,6 @@ test('the rules table closes with Escape', async () => {
 test('the rules table is a real dialog: focus goes in, stays in and comes back', async () => {
   const { page, context, errors } = await open({ now: '2026-10-25T09:00:00+02:00', realStyles: true });
   await readScreen(page);
-  const opener = page.getByRole('button', { name: /לוח הכללים/ });
   const dialog = page.getByRole('dialog', { name: /שיר של יום לפי מנהג/ });
   const focusIsIn = () => page.evaluate(() => !!document.querySelector('dialog').contains(document.activeElement));
   const closers = {
@@ -465,7 +578,9 @@ test('the rules table is a real dialog: focus goes in, stays in and comes back',
     button: () => dialog.getByRole('button', { name: 'סגור' }).click(),
     backdrop: () => page.mouse.click(5, 5),
   };
-  for (const [how, close] of Object.entries(closers)) {
+  // from the line under the chips, and from the footer
+  const openers = [page.getByRole('button', { name: 'לוח הכללים', exact: true }), page.locator('footer').getByRole('button', { name: /לוח הכללים/ })];
+  for (const [opener, how, close] of openers.flatMap(opener => Object.entries(closers).map(closer => [opener, ...closer]))) {
     await opener.focus();
     await page.keyboard.press('Enter');
     await dialog.waitFor();
@@ -480,7 +595,7 @@ test('the rules table is a real dialog: focus goes in, stays in and comes back',
     assert.equal(await dialog.count(), 1);
     await close();
     await dialog.waitFor({ state: 'detached' });
-    await page.waitForFunction(() => /לוח הכללים/.test(document.activeElement.textContent) && document.activeElement.tagName === 'BUTTON');
+    assert.ok(await opener.evaluate(el => el === document.activeElement), `${how}: the focus did not come back`);
     assert.ok(!(await page.evaluate(() => document.body.classList.contains('modal-open'))), how);
   }
   assert.deepEqual(errors, []);
@@ -1162,10 +1277,12 @@ test('after "נסו שוב" the keyboard focus stays by the text', async () => {
 test('when the day changes by itself, the new psalm is shown from its beginning', async () => {
   const { page, context } = await open({ now: '2026-10-25T17:59:00+02:00', realStyles: true }); // Sunday
   await readScreen(page);
-  await page.evaluate(() => window.scrollTo(0, 400));
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const end = await page.evaluate(() => window.scrollY);
+  assert.ok(end > 200, `the page is long enough to scroll: ${end}px`);
   await comeBackAt(page, '2026-10-25T17:59:30+02:00'); // still the same day: nothing moves
   await page.waitForTimeout(300);
-  assert.equal(await page.evaluate(() => window.scrollY), 400);
+  assert.equal(await page.evaluate(() => window.scrollY), end);
   await comeBackAt(page, '2026-10-25T18:00:00+02:00');
   await waitForScreen(page, s => crowned(s)[0] === 'יום שני' && s.verses.length > 0);
   assert.equal(await page.evaluate(() => window.scrollY), 0);

@@ -34,7 +34,7 @@
 
     <!-- חישוב השיר של היום (משותף לאתר ולבדיקות). v הוא טביעת האצבע של הקובץ, כדי שדף חדש לא יקבל בקליטה חלשה את
          הקובץ הישן מהזיכרון. אחרי שינוי בקובץ מעדכנים כאן וב-sw.js; הבדיקות נכשלות אם שוכחים, ואומרות מה הערך החדש -->
-    <script src="./gra-logic.js?v=8cb1cfe8"></script>
+    <script src="./gra-logic.js?v=af2c54fa"></script>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -86,7 +86,8 @@
         const {
           getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, getMonthsOfYear, monthInYear,
           getHebrewDate, getCivilDate, getHebrewDateLine, getDayEvents, HEBREW_MONTHS,
-          parseDateStr, addDays, getCivilToday, getTodayDateStr, getCivilDateLine, getRelativeDay, isDiasporaTimeZone, getDayPsalms, PSALM_TEXTS
+          parseDateStr, addDays, getCivilToday, getTodayDateStr, getCivilDateLine, getRelativeDay, isDiasporaTimeZone,
+          getDayPsalms, getDecidingPrinciple, PRINCIPLES, PSALM_TEXTS
         } = window.GraLogic;
 
         const YEARS_LIST = Array.from({length: 150}, (_, i) => 5700 + i);
@@ -130,9 +131,9 @@
                         <div className="overflow-y-auto p-4 md:p-6 bg-white dark:bg-stone-900">
                             <p className="text-sm text-stone-600 dark:text-stone-300 mb-4 bg-stone-100 dark:bg-stone-800 p-3 rounded-lg border border-stone-200 dark:border-stone-700">
                                 <strong className="block mb-1 text-stone-800 dark:text-stone-100">עקרונות:</strong>
-                                א. אין אומרים שני מזמורים ביום אחד.<br/>
-                                ב. שיר של ראש חודש דוחה כל שיר אחר.<br/>
-                                ג. שיר של שבת דוחה שיר של יום טוב ושל חנוכה.
+                                א. {PRINCIPLES.onePsalm}<br/>
+                                ב. {PRINCIPLES.roshChodesh}<br/>
+                                ג. {PRINCIPLES.shabbat}
                             </p>
 
                             <div className="overflow-x-auto border border-stone-800 dark:border-stone-600 rounded-lg">
@@ -207,7 +208,7 @@
 
         // החיצים שליד התאריך. לחיצות מהירות זו אחר זו הן מעבר על כמה ימים, ולא הגדלה של העמוד (touch-manipulation)
         const DayButton = ({ icon: Icon, label, onClick }) => (
-          <button onClick={onClick} className="shrink-0 min-w-[56px] min-h-[52px] flex flex-col items-center justify-center rounded-lg text-xs font-medium whitespace-nowrap touch-manipulation text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800 transition-colors">
+          <button onClick={onClick} className="min-w-[56px] min-h-[52px] flex flex-col items-center justify-center rounded-lg text-xs font-medium touch-manipulation text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800 transition-colors">
             <Icon size={22} />
             {label}
           </button>
@@ -281,14 +282,25 @@
           const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
           
           // התאריך העברי, השירים של היום והפסיקה מחושבים כאן, בלי שרת, ולכן מוצגים תמיד ומיד
-          const day = useMemo(() => ({
-            hebrew: getHebrewDate(selectedDate),
-            hebrewLine: getHebrewDateLine(selectedDate),
-            ...getDayPsalms(selectedDate, getDayEvents(selectedDate, isDiaspora), isDiaspora)
-          }), [selectedDate, isDiaspora]);
+          const day = useMemo(() => {
+            const dayEvents = getDayEvents(selectedDate, isDiaspora);
+            return {
+              hebrew: getHebrewDate(selectedDate),
+              hebrewLine: getHebrewDateLine(selectedDate),
+              principle: getDecidingPrinciple(selectedDate, dayEvents, isDiaspora),
+              ...getDayPsalms(selectedDate, dayEvents, isDiaspora)
+            };
+          }, [selectedDate, isDiaspora]);
           // השיר שהקורא בחר; כשהיום או המקום מתחלפים הוא כבר לא אחד מהשירים של היום, וחוזרים לזה שנפסק
           const [chosenEvent, setChosenEvent] = useState(null);
           const activeEvent = day.events.includes(chosenEvent) ? chosenEvent : day.defaultEvent;
+          // יש ימים ששני שירים בהם הם אותו פרק: גם אז הפרק שמוצג הוא זה שנפסק
+          const isRuledPsalm = String(activeEvent.chapter) === String(day.defaultEvent.chapter);
+          const ruledChipRef = useRef(null);
+          const backToRuled = () => {
+            ruledChipRef.current.focus({ preventScroll: true }); // הכפתור נעלם, והמיקוד עובר לשיר שנבחר
+            setChosenEvent(null);
+          };
           // הטקסט נשמר יחד עם הפרק שלו, כך שלא יוצג אף פעם טקסט של פרק אחר מזה שבכותרת
           const [psalm, setPsalm] = useState({ chapter: null, verses: [] });
           const [failedChapter, setFailedChapter] = useState(null);
@@ -528,8 +540,9 @@
                         <DayButton icon={ChevronLeft} label="יום הבא" onClick={() => adjustDay(1)} />
                     </div>
 
-                    <div className="flex justify-between items-center gap-2 mt-2 text-sm">
-                        <div className="text-right leading-tight text-stone-600 dark:text-stone-300">
+                    {/* באותיות מוגדלות מאוד המתג יורד לשורה משלו */}
+                    <div className="flex flex-wrap justify-between items-center gap-2 mt-2 text-sm">
+                        <div className="flex-1 min-w-[8rem] text-right leading-tight text-stone-600 dark:text-stone-300">
                             {isOtherDay ? (
                                 <div className="flex flex-wrap items-center gap-x-1">
                                     <span data-testid="relative-day" className="font-bold text-stone-900 dark:text-stone-100">{relativeDay}</span>
@@ -565,20 +578,23 @@
               </header>
 
               <main className="flex-grow flex flex-col p-4 md:p-8 relative max-w-4xl mx-auto w-full">
-                    <div className="bg-white dark:bg-stone-900 rounded-2xl shadow-lg border border-stone-200 dark:border-stone-800 p-6 md:p-10 mb-8 animate-in fade-in duration-500">
+                    <div className="bg-white dark:bg-stone-900 rounded-2xl shadow-lg border border-stone-200 dark:border-stone-800 p-4 min-[360px]:p-6 md:p-10 mb-8 animate-in fade-in duration-500">
                       
-                      <div className="flex flex-wrap justify-center gap-3 mb-5 border-b border-stone-100 dark:border-stone-800 pb-4">
+                      <div className="flex flex-wrap justify-center gap-3">
                          {day.events.map((ev, idx) => {
                             const isActive = activeEvent.name === ev.name;
                             return (
                                 <button
                                     key={idx}
+                                    ref={ev.isGraDefault ? ruledChipRef : null}
                                     data-testid="psalm-chip"
                                     aria-pressed={isActive}
                                     onClick={() => setChosenEvent(ev)}
                                     className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all ${
-                                        isActive 
+                                        isActive && ev.isGraDefault
                                             ? 'bg-amber-100 text-amber-900 border-2 border-amber-400 shadow-sm dark:bg-amber-900/40 dark:text-amber-100 dark:border-amber-500' 
+                                            : isActive
+                                            ? 'bg-stone-200 text-stone-900 border-2 border-stone-500 shadow-sm dark:bg-stone-700 dark:text-white dark:border-stone-400'
                                             : 'bg-stone-50 text-stone-600 border border-stone-200 hover:bg-stone-100 dark:bg-stone-800 dark:text-stone-300 dark:border-stone-700 dark:hover:bg-stone-700'
                                     }`}
                                 >
@@ -588,7 +604,7 @@
                                             <Crown
                                                 size={16}
                                                 strokeWidth={2.5}
-                                                className={isActive ? "text-amber-600 dark:text-amber-400" : "text-stone-400 dark:text-stone-500"}
+                                                className="text-amber-700 dark:text-amber-400"
                                             />
                                         </span>
                                     )}
@@ -597,7 +613,26 @@
                          })}
                       </div>
 
-                      <div className="text-center mb-5">
+                      {/* הפסיקה במילים. לכפתורים כאן שטח לחיצה של 44px, שחורג מגובה השורה בלי להגדיל אותה */}
+                      <div data-testid="ruling" className="mt-3 mb-4 pb-3 border-b border-stone-100 dark:border-stone-800 text-sm text-stone-600 dark:text-stone-300">
+                        <div className="flex flex-wrap justify-center items-center gap-x-2">
+                          <span className="flex items-center gap-1.5">
+                            <Crown size={16} strokeWidth={2.5} className="shrink-0 text-amber-700 dark:text-amber-400" />
+                            <span>{isRuledPsalm ? 'פסיקת הגר"א ליום זה' : `פסיקת הגר"א ליום זה היא פרק ${day.defaultEvent.num}`}</span>
+                          </span>
+                          {!isRuledPsalm && (
+                            <button onClick={backToRuled} className="min-h-[44px] -my-3 px-2 font-medium text-amber-800 dark:text-amber-300 underline underline-offset-4">
+                              חזרה לפרק {day.defaultEvent.num}
+                            </button>
+                          )}
+                          <button onClick={() => setIsRulesModalOpen(true)} className="min-h-[44px] -my-3 px-2 underline underline-offset-4 hover:text-stone-900 dark:hover:text-white">
+                            לוח הכללים
+                          </button>
+                        </div>
+                        {isRuledPsalm && day.principle && <p className="text-center text-xs min-[360px]:text-sm">{day.principle}</p>}
+                      </div>
+
+                      <div className="text-center mb-4">
                         <h2 ref={headingRef} tabIndex={-1} className="text-4xl md:text-5xl font-serif font-bold text-stone-800 dark:text-stone-100 tracking-tight outline-none">
                           פרק {activeEvent.num}
                         </h2>
