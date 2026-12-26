@@ -34,7 +34,7 @@
 
     <!-- חישוב השיר של היום (משותף לאתר ולבדיקות). v הוא טביעת האצבע של הקובץ, כדי שדף חדש לא יקבל בקליטה חלשה את
          הקובץ הישן מהזיכרון. אחרי שינוי בקובץ מעדכנים כאן וב-sw.js; הבדיקות נכשלות אם שוכחים, ואומרות מה הערך החדש -->
-    <script src="./gra-logic.js?v=e0420a05"></script>
+    <script src="./gra-logic.js?v=8a22a72e"></script>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -66,7 +66,7 @@
     </div>
 
     <script type="text/babel">
-        const { useState, useEffect, useLayoutEffect, useRef } = React;
+        const { useState, useEffect, useLayoutEffect, useMemo, useRef } = React;
 
         // Custom SVG Icons (Lucide)
         const Calendar = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>;
@@ -75,7 +75,6 @@
         const Loader2 = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>;
         const AlertCircle = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>;
         const Crown = ({size=24, strokeWidth=2, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.518l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg>;
-        const ClockIcon = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>;
         const CalendarDays = ({size=24, className='', hidden}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} style={hidden ? {display: 'none'} : {}}><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg>;
         const ChevronRight = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m9 18 6-6-6-6"/></svg>;
         const ChevronLeft = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m15 18-6-6 6-6"/></svg>;
@@ -85,35 +84,26 @@
         const XIcon = ({size=24, className=''}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>;
 
         const {
-          getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, isHebrewLeapYear,
-          parseDateStr, addDays, getTodayDateStr, getDayPsalms
+          getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, getMonthsOfYear, monthInYear,
+          getHebrewDate, getCivilDate, getHebrewDateLine, getDayEvents, HEBREW_MONTHS,
+          parseDateStr, addDays, getCivilToday, getTodayDateStr, getCivilDateLine, getRelativeDay, isDiasporaTimeZone,
+          getDayPsalms, getDecidingPrinciple, PRINCIPLES, PSALM_TEXTS
         } = window.GraLogic;
 
-        // הערכים כפי ש-Hebcal מחזיר אותם (hm)
-        const HEBREW_MONTHS = [
-          { en: 'Tishrei', he: 'תשרי' }, { en: 'Cheshvan', he: 'חשוון' },
-          { en: 'Kislev', he: 'כסלו' }, { en: 'Tevet', he: 'טבת' },
-          { en: "Sh'vat", he: 'שבט' }, { en: 'Adar', he: 'אדר' },
-          { en: 'Adar I', he: 'אדר א\'' }, { en: 'Adar II', he: 'אדר ב\'' },
-          { en: 'Nisan', he: 'ניסן' }, { en: 'Iyyar', he: 'אייר' },
-          { en: 'Sivan', he: 'סיוון' }, { en: 'Tamuz', he: 'תמוז' },
-          { en: 'Av', he: 'אב' }, { en: 'Elul', he: 'אלול' }
-        ];
-
-        // בשנה מעוברת יש אדר א' ואדר ב', ובשנה פשוטה רק אדר
-        const getMonthsOfYear = (year) => HEBREW_MONTHS.filter(m =>
-          isHebrewLeapYear(year) ? m.en !== 'Adar' : !m.en.startsWith('Adar '));
-        // החודש שנבחר כפי שהוא קיים בשנה שנבחרה (הבחירה עצמה נשמרת, כך שאדר ב' חוזר כשחוזרים לשנה מעוברת)
-        const monthInYear = (year, month) => isHebrewLeapYear(year)
-          ? (month === 'Adar' ? 'Adar I' : month)
-          : (month.startsWith('Adar ') ? 'Adar' : month);
-
         const YEARS_LIST = Array.from({length: 150}, (_, i) => 5700 + i);
-        const getYearsList = (year) => !year || YEARS_LIST.includes(year) ? YEARS_LIST : [...YEARS_LIST, year].sort((a, b) => a - b);
+        const getYearsList = (year) => YEARS_LIST.includes(year) ? YEARS_LIST : [...YEARS_LIST, year].sort((a, b) => a - b);
 
         // localStorage משותף לכל האפליקציות ב-itaigree.github.io, ולכן המפתח מתחיל בשם האפליקציה
         const DIASPORA_KEY = 'shir-shel-yom-diaspora';
         const THEME_KEY = 'shir-shel-yom-theme';
+        // המקום שנשמר, ובפתיחה הראשונה: לפי אזור הזמן של המכשיר (isGuess)
+        const getPlace = () => {
+          let saved = null, timeZone;
+          try { saved = localStorage.getItem(DIASPORA_KEY); } catch (e) {}
+          if (saved !== null) return { isDiaspora: saved === '1', isGuess: false };
+          try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+          return { isDiaspora: isDiasporaTimeZone(timeZone), isGuess: true };
+        };
         const getSavedTheme = () => { try { return localStorage.getItem(THEME_KEY); } catch (e) { return null; } };
 
         // <dialog> נפתח מעל הדף: קורא מסך מכריז עליו, המקלדת נשארת בתוכו, ובסגירה המיקוד חוזר לכפתור שפתח אותו
@@ -141,9 +131,9 @@
                         <div className="overflow-y-auto p-4 md:p-6 bg-white dark:bg-stone-900">
                             <p className="text-sm text-stone-600 dark:text-stone-300 mb-4 bg-stone-100 dark:bg-stone-800 p-3 rounded-lg border border-stone-200 dark:border-stone-700">
                                 <strong className="block mb-1 text-stone-800 dark:text-stone-100">עקרונות:</strong>
-                                א. אין אומרים שני מזמורים ביום אחד.<br/>
-                                ב. שיר של ראש חודש דוחה כל שיר אחר.<br/>
-                                ג. שיר של שבת דוחה שיר של יום טוב ושל חנוכה.
+                                א. {PRINCIPLES.onePsalm}<br/>
+                                ב. {PRINCIPLES.roshChodesh}<br/>
+                                ג. {PRINCIPLES.shabbat}
                             </p>
 
                             <div className="overflow-x-auto border border-stone-800 dark:border-stone-600 rounded-lg">
@@ -216,7 +206,22 @@
             );
         };
 
-        // שרת שלא עונה 15 שניות (קליטה חלשה): onSlow מציג את ההודעה ואת כפתור "נסה שוב". הבקשה לא מבוטלת, ותשובה
+        // החיצים שליד התאריך. לחיצות מהירות זו אחר זו הן מעבר על כמה ימים, ולא הגדלה של העמוד (touch-manipulation)
+        const DayButton = ({ icon: Icon, label, onClick }) => (
+          <button onClick={onClick} className="min-w-[56px] min-h-[52px] flex flex-col items-center justify-center rounded-lg text-xs font-medium touch-manipulation text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800 transition-colors">
+            <Icon size={22} />
+            {label}
+          </button>
+        );
+
+        // כפתור בתוך שורת טקסט. גובהו הוא גובה האותיות, גם כשהן מוגדלות, ורק שטח הלחיצה (before) חורג מהשורה, עד 44px
+        const LineButton = ({ onClick, className, children }) => (
+          <button onClick={onClick} className={`relative px-2 rounded underline underline-offset-4 before:absolute before:inset-x-0 before:top-1/2 before:-translate-y-1/2 before:h-full before:min-h-[44px] ${className}`}>
+            {children}
+          </button>
+        );
+
+        // שרת שלא עונה 15 שניות (קליטה חלשה): onSlow מציג את ההודעה ואת כפתור "נסו שוב". הבקשה לא מבוטלת, ותשובה
         // שמגיעה באיחור עדיין מוצגת. סופרים שניות שבהן הדף באמת רץ: הטלפון מקפיא אפליקציה ברקע, וטיימר אחד של
         // 15 שניות היה נגמר ברגע שחוזרים אליה, לפני שהתשובה שכבר הגיעה מטופלת.
         const SLOW_ANSWER_SECONDS = 15;
@@ -225,60 +230,112 @@
           const timer = setInterval(() => { if (++seconds === SLOW_ANSWER_SECONDS) onSlow(); }, 1000);
           try {
             const res = await fetch(url);
-            return { data: await res.json(), status: res.status };
+            return await res.json();
           } finally {
             clearInterval(timer);
           }
         };
 
+        // הכתובת היא גם המפתח של הטקסט בעותקים השמורים, ולכן היא תמיד אותה כתובת
+        const textUrl = (chapter) => `https://www.sefaria.org/api/texts/Psalms.${chapter}?context=0&he=1`;
+        // הפסוקים שבתשובה, או רשימה ריקה: גם תשובה תקינה של השרת יכולה להיות הודעת שגיאה
+        const versesOf = (answer) => {
+          const verses = [].concat(answer.he);
+          return verses.some(verse => typeof verse === 'string' && verse.trim() !== '') ? verses : [];
+        };
+
+        // שומר מראש את הטקסטים שעוד לא שמורים, כדי שהשיר של כל יום ייפתח גם בלי קליטה. הבקשות עוברות דרך sw.js, והוא
+        // זה ששומר. בקשה אחת בכל פעם, ורק כשהקורא לא מחכה לטקסט (canSave). בכישלון הראשון מפסיקים, וממשיכים כשחוזרים
+        // לאפליקציה או כשהחיבור חוזר (resume).
+        const TEXTS_CACHE = 'shir-shel-yom-texts'; // כמו ב-sw.js
+        const TEXT_WAIT_MS = 30 * 1000;
+        const textSaver = { running: false, stopped: false };
+        const isTextSaved = async (url) => !!(await caches.match(url, { cacheName: TEXTS_CACHE, ignoreVary: true }));
+        const saveTexts = async (canSave, resume = false) => {
+          if (resume) textSaver.stopped = false;
+          if (textSaver.running || textSaver.stopped || !navigator.serviceWorker?.controller) return;
+          textSaver.running = true;
+          try {
+            for (const url of PSALM_TEXTS.map(textUrl)) {
+              if (await isTextSaved(url)) continue;
+              if (!canSave()) return;
+              // שרת שלא עונה הוא כישלון. בלי ההגבלה הבקשה הייתה נשארת פתוחה, והשמירה לא הייתה ממשיכה אף פעם
+              const waiting = new AbortController();
+              const timer = setTimeout(() => waiting.abort(), TEXT_WAIT_MS);
+              await fetch(url, { signal: waiting.signal, priority: 'low' }).finally(() => clearTimeout(timer));
+              if (!(await isTextSaved(url))) throw new Error('not saved');
+            }
+          } catch (err) {
+            textSaver.stopped = true;
+          } finally {
+            textSaver.running = false;
+          }
+        };
+
         function App() {
-          const [selectedDate, setSelectedDate] = useState('');
+          // השעון מתעדכן כל דקה וכשחוזרים לאפליקציה
+          const [now, setNow] = useState(() => new Date());
+          const todayDate = getTodayDateStr(now);
+          // התאריך שהמשתמש עבר אליו. כל עוד לא עבר (null), מוצג תמיד היום (גם כשחוזרים לאפליקציה למחרת, וגם אחרי 18:00)
+          const [pickedDate, setPickedDate] = useState(null);
+          const selectedDate = pickedDate || todayDate;
+          // כשהתאריך אינו זה שהאפליקציה מציגה מעצמה, זה כתוב לידו, יחד עם הדרך חזרה. המילה היא לפי התאריך של המכשיר, ולכן
+          // מי שחזר מ-18:00 ואילך ליום הנוכחי רואה "היום"
+          const isOtherDay = selectedDate !== todayDate;
+          const isEvening = todayDate !== getCivilToday(now);
+          const relativeDay = getRelativeDay(selectedDate, getCivilToday(now));
           const [dateMode, setDateMode] = useState('hebrew');
-          const [isDiaspora, setIsDiaspora] = useState(() => {
-            try { return localStorage.getItem(DIASPORA_KEY) === '1'; } catch (e) { return false; }
-          });
+          const [{ isDiaspora, isGuess }, setPlace] = useState(getPlace);
           const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
           
-          const [loadingEvents, setLoadingEvents] = useState(true);
-          const [error, setError] = useState(null);
-          
-          const [eventsList, setEventsList] = useState([]);
-          const [activeEvent, setActiveEvent] = useState(null);
+          // התאריך העברי, השירים של היום והפסיקה מחושבים כאן, בלי שרת, ולכן מוצגים תמיד ומיד
+          const day = useMemo(() => {
+            const dayEvents = getDayEvents(selectedDate, isDiaspora);
+            return {
+              hebrew: getHebrewDate(selectedDate),
+              hebrewLine: getHebrewDateLine(selectedDate),
+              principle: getDecidingPrinciple(selectedDate, dayEvents, isDiaspora),
+              ...getDayPsalms(selectedDate, dayEvents, isDiaspora)
+            };
+          }, [selectedDate, isDiaspora]);
+          // השיר שהקורא בחר; כשהיום או המקום מתחלפים הוא כבר לא אחד מהשירים של היום, וחוזרים לזה שנפסק
+          const [chosenEvent, setChosenEvent] = useState(null);
+          const activeEvent = day.events.includes(chosenEvent) ? chosenEvent : day.defaultEvent;
+          // יש ימים ששני שירים בהם הם אותו פרק: גם אז הפרק שמוצג הוא זה שנפסק
+          const isRuledPsalm = String(activeEvent.chapter) === String(day.defaultEvent.chapter);
+          const ruledChipRef = useRef(null);
+          const backToRuled = () => {
+            ruledChipRef.current.focus({ preventScroll: true }); // הכפתור נעלם, והמיקוד עובר לשיר שנבחר
+            setChosenEvent(null);
+          };
           // הטקסט נשמר יחד עם הפרק שלו, כך שלא יוצג אף פעם טקסט של פרק אחר מזה שבכותרת
           const [psalm, setPsalm] = useState({ chapter: null, verses: [] });
-          const [psalmError, setPsalmError] = useState(null);
+          const [failedChapter, setFailedChapter] = useState(null);
           
-          const [hebrewDateStr, setHebrewDateStr] = useState('');
-          // התאריך העברי של היום שמוצג; בזמן בחירת תאריך, הבחירה נשמרת בנפרד ומוצגת רק בלחיצה על "הצג"
-          const [shownHebrew, setShownHebrew] = useState(null);
+          // בזמן בחירת תאריך, הבחירה נשמרת בנפרד מהתאריך שמוצג, ומוצגת רק בלחיצה על "הצג"
           const [hebrewDraft, setHebrewDraft] = useState(null);
           const [gregorianDraft, setGregorianDraft] = useState(null);
-          const [dateError, setDateError] = useState(null);
           const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'));
 
-          // מספר הבקשה האחרונה מכל סוג: תשובה שמגיעה אחרי שכבר נשלחה בקשה חדשה יותר נזרקת
-          const eventsRequest = useRef(0);
+          // מספר הבקשה האחרונה: תשובה שמגיעה אחרי שכבר נשלחה בקשה חדשה יותר נזרקת
           const psalmRequest = useRef(0);
-          const hebrewDateRequest = useRef(0);
-          // כל עוד המשתמש לא עבר לתאריך אחר, מוצג תמיד היום (גם כשחוזרים לאפליקציה למחרת, וגם אחרי 18:00)
-          const followToday = useRef(true);
-          const selectedDateRef = useRef('');
-          selectedDateRef.current = selectedDate;
-          const errorRef = useRef(null);
-          errorRef.current = error;
 
           useEffect(() => {
-            handleToday();
-            const refreshToday = () => {
-              if (followToday.current && document.visibilityState === 'visible') setSelectedDate(getTodayDateStr());
-            };
-            const timer = setInterval(refreshToday, 60 * 1000);
-            document.addEventListener('visibilitychange', refreshToday);
+            const updateClock = () => { if (document.visibilityState === 'visible') setNow(new Date()); };
+            const timer = setInterval(updateClock, 60 * 1000);
+            document.addEventListener('visibilitychange', updateClock);
             return () => {
               clearInterval(timer);
-              document.removeEventListener('visibilitychange', refreshToday);
+              document.removeEventListener('visibilitychange', updateClock);
             };
           }, []);
+
+          // כשהיום מתחלף מעצמו, השיר החדש מוצג מתחילתו
+          const lastToday = useRef(todayDate);
+          useEffect(() => {
+            if (lastToday.current !== todayDate && !pickedDate) window.scrollTo(0, 0);
+            lastToday.current = todayDate;
+          }, [todayDate]);
 
           useEffect(() => {
             try { localStorage.setItem(DIASPORA_KEY, isDiaspora ? '1' : '0'); } catch (e) {}
@@ -290,6 +347,20 @@
             const onOnline = () => retryAfterError.current();
             window.addEventListener('online', onOnline);
             return () => window.removeEventListener('online', onOnline);
+          }, []);
+
+          // הטקסטים של שאר הימים נשמרים ברקע, אחרי שהטקסט של היום כבר מוצג
+          const isTextShown = useRef(false);
+          useEffect(() => {
+            const resume = () => { if (document.visibilityState === 'visible') saveTexts(() => isTextShown.current, true); };
+            window.addEventListener('online', resume);
+            document.addEventListener('visibilitychange', resume);
+            navigator.serviceWorker?.addEventListener('controllerchange', resume); // בביקור הראשון sw.js מתחיל לפעול אחרי הדף
+            return () => {
+              window.removeEventListener('online', resume);
+              document.removeEventListener('visibilitychange', resume);
+              navigator.serviceWorker?.removeEventListener('controllerchange', resume);
+            };
           }, []);
 
           useEffect(() => {
@@ -328,157 +399,72 @@
           }, [isRulesModalOpen]);
 
           useEffect(() => {
-            if (selectedDate) {
-              fetchEventsForDate();
-            }
-          }, [selectedDate, isDiaspora]);
-
-          useEffect(() => {
-            if (activeEvent && activeEvent.chapter) {
-              fetchPsalmText(activeEvent.chapter);
-            }
+            fetchPsalmText(activeEvent.chapter);
           }, [activeEvent]);
 
-          // ביטול תאריך שנבחר ועוד לא הוצג, וגם של המרה שעוד לא חזרה
+          // קורא מסך שומע פעם אחת כל מעבר ליום או לשיר אחר: 'ל׳ כסלו, ראש חודש, פרק קד'. מה שמוצג בפתיחה לא מוכרז
+          const summary = `${getHebrewNumber(day.hebrew.hd)} ${HEBREW_MONTHS.find(m => m.en === day.hebrew.hm).he}, ${activeEvent.name}, פרק ${activeEvent.num}`;
+          const lastSummary = useRef(summary);
+          const [announcement, setAnnouncement] = useState('');
+          useEffect(() => {
+            if (lastSummary.current !== summary) setAnnouncement(summary);
+            lastSummary.current = summary;
+          }, [summary]);
+
+          // ביטול תאריך שנבחר ועוד לא הוצג
           const discardDrafts = () => {
-            hebrewDateRequest.current++;
             setHebrewDraft(null);
             setGregorianDraft(null);
-            setDateError(null);
-          };
-
-          const handleToday = () => {
-            followToday.current = true;
-            discardDrafts();
-            setSelectedDate(getTodayDateStr());
           };
 
           const selectDate = (dateStr) => {
-            followToday.current = dateStr === getTodayDateStr(); // מי שחזר להיום ממשיך לעקוב אחריו
+            const clock = new Date();
+            setNow(clock);
+            setPickedDate(dateStr === getTodayDateStr(clock) ? null : dateStr); // מי שחזר להיום ממשיך לעקוב אחריו
             discardDrafts();
-            setSelectedDate(dateStr);
           };
 
-          // תאריך שהוצג בלחיצה על "הצג" (בבורר שבתחתית העמוד): חוזרים לראש העמוד לראות את השיר
-          const showPickedDate = (dateStr) => {
-            selectDate(dateStr);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+          const dateRef = useRef(null);
+          const backToToday = () => {
+            dateRef.current.focus({ preventScroll: true }); // הכפתור נעלם, והמיקוד נשאר ליד התאריך
+            selectDate(getTodayDateStr());
           };
 
           const adjustDay = (amount) => {
-            if (!selectedDate) return;
-            selectDate(addDays(selectedDate, amount));
+            const dateStr = addDays(selectedDate, amount);
+            if (parseDateStr(dateStr)) selectDate(dateStr); // אחרי 31.12.9999 אין עוד תאריכים
           };
 
           // בחירת יום, חודש או שנה משנה רק את הבחירה; השיר מתעדכן בלחיצה על "הצג"
           const changeHebrewDraft = (change) => {
-            hebrewDateRequest.current++; // "הצג" קודם שעוד לא חזר כבר לא רלוונטי
-            setDateError(null);
-            const draft = { ...(hebrewDraft || shownHebrew), ...change };
-            const same = ['hy', 'hd'].every(k => draft[k] === shownHebrew[k]) && monthInYear(draft.hy, draft.hm) === shownHebrew.hm;
+            const shown = day.hebrew;
+            const draft = { ...(hebrewDraft || shown), ...change };
+            const same = ['hy', 'hd'].every(k => draft[k] === shown[k]) && monthInYear(draft.hy, draft.hm) === shown.hm;
             setHebrewDraft(same ? null : draft);
           };
 
-          const applyHebrewDate = async (y, m, d) => {
-            const request = ++hebrewDateRequest.current;
-            const showError = () => {
-              if (request === hebrewDateRequest.current) setDateError('לא ניתן להציג את התאריך שנבחר. בדקו את החיבור לאינטרנט ונסו שוב.');
-            };
-            try {
-              const { data, status } = await fetchJson(`https://www.hebcal.com/converter?cfg=json&hy=${y}&hm=${encodeURIComponent(m)}&hd=${d}&h2g=1`, showError);
-              if (request !== hebrewDateRequest.current) return;
-              setDateError(null);
-              // בחודש של 29 יום אין ל': עוברים ליום האחרון של החודש (תקלה זמנית של השרת היא שגיאה, ולא חודש של 29)
-              const noSuchDay = status === 400 || /valid range/i.test(data.error);
-              if (!data.gy && d === 30 && noSuchDay) return applyHebrewDate(y, m, 29);
-              if (data.gy && data.gm && data.gd) {
-                const newGreg = `${data.gy}-${String(data.gm).padStart(2, '0')}-${String(data.gd).padStart(2, '0')}`;
-                // למשל ל' בחודש של 29 יום, כשהיום האחרון שלו כבר מוצג
-                if (newGreg === selectedDateRef.current) {
-                  discardDrafts();
-                  if (errorRef.current) fetchEventsForDate(); // התאריך הזה נבחר אבל לא נטען: מנסים שוב
-                  return;
-                }
-                if (data.hy && data.hm && data.hd) setShownHebrew({ hy: data.hy, hm: data.hm, hd: data.hd });
-                showPickedDate(newGreg);
-                return;
-              }
-            } catch (err) { console.error("שגיאה בהמרת תאריך עברי", err); }
-            // ההמרה נכשלה: הבחירה נשארת, ואפשר ללחוץ שוב על "הצג"
-            showError();
-          };
-
-          const fetchEventsForDate = async () => {
-            const request = ++eventsRequest.current;
-            setLoadingEvents(true);
-            setError(null);
-            const showError = () => {
-              if (request !== eventsRequest.current) return;
-              setHebrewDateStr('');
-              setError('אירעה שגיאה בטעינת הנתונים מהשרת. נסה שוב.');
-              setLoadingEvents(false);
-            };
-
-            try {
-              const { year, month } = parseDateStr(selectedDate);
-
-              const hebcalUrl = `https://www.hebcal.com/hebcal?v=1&cfg=json&maj=on&min=on&mod=on&nx=on&year=${year}&month=${month}&c=off&geo=none&i=${isDiaspora ? 'off' : 'on'}`;
-              const converterUrl = `https://www.hebcal.com/converter?cfg=json&date=${selectedDate}&g2h=1`;
-              
-              const [{ data }, { data: convData }] = await Promise.all([fetchJson(hebcalUrl, showError), fetchJson(converterUrl, showError)]);
-              if (request !== eventsRequest.current) return; // בינתיים נבחר תאריך אחר
-              if (!Array.isArray(data.items)) throw new Error('Hebcal response without items');
-              if (!(convData.hy && convData.hm && convData.hd)) throw new Error('Converter response without a date');
-
-              setError(null);
-              setHebrewDateStr(convData.hebrew || '');
-              setShownHebrew({ hy: convData.hy, hm: convData.hm, hd: convData.hd });
-
-              const { events, defaultEvent } = getDayPsalms(selectedDate, data.items, isDiaspora);
-              setEventsList(events);
-              setPsalmError(null);
-              setActiveEvent(defaultEvent);
-              
-            } catch (err) {
-              if (request !== eventsRequest.current) return;
-              console.error("Fetch Events Error:", err);
-              showError();
-            } finally {
-              if (request === eventsRequest.current) setLoadingEvents(false);
-            }
-          };
-
-          const fetchPsalmText = async (chapterInfo) => {
+          const fetchPsalmText = async (chapter) => {
             const request = ++psalmRequest.current;
-            setPsalmError(null);
+            setFailedChapter(null);
             const showError = () => {
-              if (request === psalmRequest.current) setPsalmError('אירעה שגיאה בטעינת פסוקי התהילים.');
+              if (request === psalmRequest.current) setFailedChapter(chapter);
             };
             try {
-              const sefariaUrl = `https://www.sefaria.org/api/texts/Psalms.${chapterInfo}?context=0&he=1`;
-              const { data: sefariaData } = await fetchJson(sefariaUrl, showError);
+              const verses = versesOf(await fetchJson(textUrl(chapter), showError));
               if (request !== psalmRequest.current) return; // בינתיים נבחר פרק אחר
-
-              if (sefariaData.he) {
-                const textArray = Array.isArray(sefariaData.he) ? sefariaData.he : [sefariaData.he];
-                if (textArray.length > 0) {
-                    setPsalm({ chapter: chapterInfo, verses: textArray });
-                } else {
-                    setPsalmError('לא נמצא טקסט עבור פרק זה בשרת.');
-                }
-              } else {
-                setPsalmError('שגיאה בקבלת הטקסט מ-Sefaria.');
-              }
-            } catch(err) {
+              if (verses.length > 0) setPsalm({ chapter, verses });
+              else showError();
+            } catch (err) {
               if (request !== psalmRequest.current) return;
               console.error("Fetch Psalm Error:", err);
               showError();
             }
           };
 
+          const headingRef = useRef(null);
           const retry = () => {
-            if (error) fetchEventsForDate();
-            else if (activeEvent) fetchPsalmText(activeEvent.chapter);
+            headingRef.current.focus({ preventScroll: true }); // הכפתור נעלם בזמן הטעינה, והמיקוד נשאר ליד הטקסט
+            fetchPsalmText(activeEvent.chapter);
           };
 
           const createMarkup = (htmlString) => {
@@ -490,15 +476,26 @@
               return match ? parseInt(match[1], 10) - 1 : 0;
           };
 
-          const psalmReady = !!activeEvent && String(psalm.chapter) === String(activeEvent.chapter);
-          const psalmFailed = !psalmReady && !!psalmError;
-          const isLoading = loadingEvents || (!error && !!activeEvent && !psalmReady && !psalmFailed);
-          const hebrewPick = hebrewDraft || shownHebrew || { hy: '', hm: '', hd: '' };
-          const noDateYet = !shownHebrew && <option value=""></option>; // עד שנטען תאריך הבוררים ריקים
-          const hebrewPickMonth = hebrewPick.hm && monthInYear(hebrewPick.hy, hebrewPick.hm);
-          // כשהטעינה נכשלה הבוררים מראים את התאריך הקודם, ולא את זה שלא נטען, ולכן אפשר להציג גם אותו
-          const hebrewPending = !!shownHebrew && (!!error || (!!hebrewDraft &&
-            (hebrewDraft.hy !== shownHebrew.hy || hebrewDraft.hd !== shownHebrew.hd || hebrewPickMonth !== shownHebrew.hm)));
+          const psalmReady = String(psalm.chapter) === String(activeEvent.chapter);
+          const psalmFailed = !psalmReady && String(failedChapter) === String(activeEvent.chapter);
+          retryAfterError.current = () => { if (psalmFailed) fetchPsalmText(activeEvent.chapter); };
+          useEffect(() => {
+            isTextShown.current = psalmReady;
+            if (psalmReady) saveTexts(() => isTextShown.current);
+          }, [psalmReady]);
+
+          // בזמן הטעינה המקום של הפסוקים נשאר בגובה של הטקסט הקודם, כדי שהעמוד לא יקפוץ
+          const versesRef = useRef(null);
+          const versesHeight = useRef(0);
+          useLayoutEffect(() => {
+            if (psalmReady) versesHeight.current = versesRef.current.offsetHeight;
+          }, [psalmReady, psalm]);
+
+          const hebrewPick = hebrewDraft || day.hebrew;
+          const hebrewPickMonth = monthInYear(hebrewPick.hy, hebrewPick.hm);
+          const hebrewPickDate = getCivilDate(hebrewPick.hy, hebrewPickMonth, hebrewPick.hd);
+          const hebrewPending = !!hebrewDraft && !!hebrewPickDate &&
+            (hebrewDraft.hy !== day.hebrew.hy || hebrewDraft.hd !== day.hebrew.hd || hebrewPickMonth !== day.hebrew.hm);
           const gregorianPick = gregorianDraft === null ? selectedDate : gregorianDraft;
           const pickedGregorian = parseDateStr(gregorianPick);
           // Chrome מדווח תאריך שלם על כל ספרה של השנה בזמן ההקלדה (0002, 0020, 0202...)
@@ -506,73 +503,108 @@
           const datePending = dateMode === 'hebrew' ? hebrewPending : gregorianPending;
           const applyDate = () => {
             if (!datePending) return;
-            if (dateMode === 'hebrew') applyHebrewDate(hebrewPick.hy, hebrewPickMonth, hebrewPick.hd);
-            else showPickedDate(gregorianPick);
-          };
-          retryAfterError.current = () => {
-            if (error || psalmFailed) retry();
-            if (dateError) applyDate();
+            const dateStr = dateMode === 'hebrew' ? hebrewPickDate : gregorianPick;
+            // למשל ל' בחודש של 29 יום, כשהיום האחרון שלו כבר מוצג
+            if (dateStr === selectedDate) return discardDrafts();
+            selectDate(dateStr);
+            window.scrollTo({ top: 0, behavior: 'smooth' }); // הבורר בתחתית העמוד: חוזרים לראש העמוד לראות את השיר
           };
 
           return (
             <div className="min-h-screen bg-stone-100 dark:bg-stone-950 font-sans text-right flex flex-col" dir="rtl">
               
+              <p role="status" className="sr-only">{announcement}</p>
+
               {isRulesModalOpen && <RulesModal onClose={() => setIsRulesModalOpen(false)} />}
 
-              <header className="bg-white dark:bg-stone-900 shadow-sm border-b border-stone-200 dark:border-stone-800 py-6 px-4 shrink-0 text-center relative z-10">
-                <button
-                    onClick={toggleTheme}
-                    aria-pressed={isDark}
-                    aria-label="מצב כהה"
-                    title="מצב כהה"
-                    className="absolute top-3 left-3 p-2 rounded-full text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800 transition-colors"
-                >
-                    {isDark ? <SunIcon size={20} /> : <MoonIcon size={20} />}
-                </button>
-                <div className="max-w-4xl mx-auto flex flex-col items-center">
-                    <div className="flex justify-center mb-3 text-amber-700 dark:text-amber-500">
-                        <BookOpen size={36} strokeWidth={1.5} />
-                    </div>
-                    <h1 className="text-3xl font-bold text-stone-800 dark:text-stone-100 mb-2">שיר של יום</h1>
-                    <p className="text-stone-500 dark:text-stone-400 mb-4 text-sm font-medium">לפי מנהג הגר"א מווילנא</p>
-                    
-                    {hebrewDateStr && (
-                        <div className="text-xl md:text-2xl font-serif text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 px-6 py-2 rounded-full border border-amber-200 dark:border-amber-800 shadow-sm inline-block">
-                        {hebrewDateStr}
+              <header className="bg-white dark:bg-stone-900 shadow-sm border-b border-stone-200 dark:border-stone-800 py-3 px-4 shrink-0 text-center relative z-10">
+                {/* לכפתור יש טור משלו, ולכן כותרת באותיות מוגדלות יורדת שורה ולא נכנסת מתחתיו. הטור הריק שממול שומר אותה באמצע */}
+                <div className="grid grid-cols-[1fr_auto_1fr]">
+                    <button
+                        onClick={toggleTheme}
+                        aria-pressed={isDark}
+                        aria-label="מצב כהה"
+                        title="מצב כהה"
+                        className="col-start-3 row-start-1 justify-self-end self-start -my-1 -me-2 p-3 rounded-full text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800 transition-colors"
+                    >
+                        {isDark ? <SunIcon size={20} /> : <MoonIcon size={20} />}
+                    </button>
+                    <h1 className="col-start-2 row-start-1 flex justify-center items-center gap-2 text-3xl font-bold text-stone-800 dark:text-stone-100">
+                        <BookOpen size={26} strokeWidth={1.5} className="shrink-0 text-amber-700 dark:text-amber-500" />
+                        שיר של יום
+                    </h1>
+                </div>
+                <div className="max-w-md mx-auto">
+                    <p className="text-stone-500 dark:text-stone-400 text-sm font-medium">לפי מנהג הגר"א מווילנא</p>
+
+                    <div className="flex justify-between items-center gap-1 mt-3">
+                        <DayButton icon={ChevronRight} label="יום קודם" onClick={() => adjustDay(-1)} />
+                        <div ref={dateRef} tabIndex={-1} className="outline-none">
+                            <div className={`text-xl md:text-2xl font-serif px-3 min-[360px]:px-5 py-1.5 rounded-full border shadow-sm ${isOtherDay
+                                ? 'text-white bg-stone-700 border-stone-700 dark:text-stone-900 dark:bg-stone-200 dark:border-stone-200'
+                                : 'text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'}`}>
+                                {day.hebrewLine}
+                            </div>
+                            <p className="mt-1 text-xs min-[360px]:text-sm text-stone-600 dark:text-stone-300">{getCivilDateLine(selectedDate)}</p>
                         </div>
-                    )}
+                        <DayButton icon={ChevronLeft} label="יום הבא" onClick={() => adjustDay(1)} />
+                    </div>
+
+                    {/* באותיות מוגדלות מאוד המתג יורד לשורה משלו */}
+                    <div className="flex flex-wrap justify-between items-center gap-2 mt-2 text-sm">
+                        <div className="flex-1 min-w-[8rem] text-right leading-tight text-stone-600 dark:text-stone-300">
+                            {isOtherDay ? (
+                                <div className="flex flex-wrap items-center gap-x-1">
+                                    <span data-testid="relative-day" className="font-bold text-stone-900 dark:text-stone-100">{relativeDay}</span>
+                                    <button onClick={backToToday} className="min-h-[44px] px-2 rounded-lg font-medium text-amber-800 dark:text-amber-300 underline underline-offset-4 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors">
+                                        {isEvening ? 'לשיר של מחר' : 'חזרה להיום'}
+                                    </button>
+                                </div>
+                            ) : isEvening ? (
+                                <p className="text-xs">מ-18:00 מוצג השיר של מחר בבוקר</p>
+                            ) : (
+                                <p>היום</p>
+                            )}
+                        </div>
+
+                        <div className="flex shrink-0 rounded-[8px] border border-stone-300 dark:border-stone-700">
+                            {[[false, 'בארץ'], [true, 'בחו"ל']].map(([value, label]) => (
+                                <button
+                                    key={label}
+                                    onClick={() => setPlace({ isDiaspora: value, isGuess: false })}
+                                    aria-pressed={isDiaspora === value}
+                                    className={`flex items-center gap-1 min-h-[44px] px-3 first:rounded-s-[7px] last:rounded-e-[7px] [outline-offset:-3px] transition-colors ${isDiaspora === value
+                                        ? 'bg-stone-200 text-stone-900 font-bold dark:bg-stone-700 dark:text-white'
+                                        : 'text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800'}`}
+                                >
+                                    {!value && <MapPin size={14} className="hidden min-[360px]:block" />}
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    {isGuess && <p className="mt-1 text-left text-xs text-stone-600 dark:text-stone-300">נבחר לפי אזור הזמן של המכשיר</p>}
                 </div>
               </header>
 
               <main className="flex-grow flex flex-col p-4 md:p-8 relative max-w-4xl mx-auto w-full">
-                  {isLoading ? (
-                    <div className="flex flex-col items-center justify-center flex-grow text-amber-600 my-12">
-                      <Loader2 className="animate-spin mb-4" size={40} />
-                      <p className="text-stone-600 dark:text-stone-400 font-medium">{loadingEvents ? 'מחשב זמנים ומועדים...' : 'טוען פסוקים...'}</p>
-                    </div>
-                  ) : error ? (
-                    <div role="alert" className="flex flex-col items-center justify-center flex-grow text-red-500 dark:text-red-400 bg-white dark:bg-stone-900 p-8 rounded-2xl shadow-sm border border-stone-200 dark:border-stone-800 my-12">
-                      <AlertCircle size={48} className="mb-4" />
-                      <p className="text-center font-medium">{error}</p>
-                      <button onClick={retry} className="mt-6 bg-stone-700 hover:bg-stone-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors">
-                        נסה שוב
-                      </button>
-                    </div>
-                  ) : activeEvent && (
-                    <div className="bg-white dark:bg-stone-900 rounded-2xl shadow-lg border border-stone-200 dark:border-stone-800 p-6 md:p-10 mb-8 animate-in fade-in duration-500">
+                    <div className="bg-white dark:bg-stone-900 rounded-2xl shadow-lg border border-stone-200 dark:border-stone-800 p-4 min-[360px]:p-6 md:p-10 mb-8 animate-in fade-in duration-500">
                       
-                      <div className="flex flex-wrap justify-center gap-3 mb-10 border-b border-stone-100 dark:border-stone-800 pb-8">
-                         {eventsList.map((ev, idx) => {
+                      <div className="flex flex-wrap justify-center gap-3">
+                         {day.events.map((ev, idx) => {
                             const isActive = activeEvent.name === ev.name;
                             return (
                                 <button
                                     key={idx}
+                                    ref={ev.isGraDefault ? ruledChipRef : null}
                                     data-testid="psalm-chip"
                                     aria-pressed={isActive}
-                                    onClick={() => setActiveEvent(ev)}
+                                    onClick={() => setChosenEvent(ev)}
                                     className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all ${
-                                        isActive 
+                                        isActive && ev.isGraDefault
                                             ? 'bg-amber-100 text-amber-900 border-2 border-amber-400 shadow-sm dark:bg-amber-900/40 dark:text-amber-100 dark:border-amber-500' 
+                                            : isActive
+                                            ? 'bg-stone-200 text-stone-900 border-2 border-stone-500 shadow-sm dark:bg-stone-700 dark:text-white dark:border-stone-400'
                                             : 'bg-stone-50 text-stone-600 border border-stone-200 hover:bg-stone-100 dark:bg-stone-800 dark:text-stone-300 dark:border-stone-700 dark:hover:bg-stone-700'
                                     }`}
                                 >
@@ -582,7 +614,7 @@
                                             <Crown
                                                 size={16}
                                                 strokeWidth={2.5}
-                                                className={isActive ? "text-amber-600 dark:text-amber-400" : "text-stone-400 dark:text-stone-500"}
+                                                className="text-amber-700 dark:text-amber-400"
                                             />
                                         </span>
                                     )}
@@ -591,23 +623,54 @@
                          })}
                       </div>
 
-                      <div className="text-center mb-10">
-                        <h3 className="text-4xl md:text-5xl font-serif font-bold text-stone-800 dark:text-stone-100 tracking-tight">
+                      {/* הפסיקה במילים */}
+                      <div data-testid="ruling" className="mt-3 mb-4 pb-3 border-b border-stone-100 dark:border-stone-800 text-sm text-stone-600 dark:text-stone-300">
+                        <div className="flex flex-wrap justify-center items-center gap-x-2">
+                          <span className="flex items-center gap-1.5">
+                            <Crown size={16} strokeWidth={2.5} className="shrink-0 text-amber-700 dark:text-amber-400" />
+                            <span>{isRuledPsalm ? 'פסיקת הגר"א ליום זה' : `פסיקת הגר"א ליום זה היא פרק ${day.defaultEvent.num}`}</span>
+                          </span>
+                          {/* באותיות מוגדלות כל כפתור יורד לשורה משלו, והרווח מפריד בין שטחי הלחיצה */}
+                          <span className="flex flex-wrap justify-center gap-y-3">
+                            {!isRuledPsalm && (
+                              <LineButton onClick={backToRuled} className="font-medium text-amber-800 dark:text-amber-300">
+                                חזרה לפרק {day.defaultEvent.num}
+                              </LineButton>
+                            )}
+                            <LineButton onClick={() => setIsRulesModalOpen(true)} className="hover:text-stone-900 dark:hover:text-white">
+                              לוח הכללים
+                            </LineButton>
+                          </span>
+                        </div>
+                        {isRuledPsalm && day.principle && <p className="text-center text-xs min-[360px]:text-sm">{day.principle}</p>}
+                      </div>
+
+                      <div className="text-center mb-4">
+                        <h2 ref={headingRef} tabIndex={-1} className="text-4xl md:text-5xl font-serif font-bold text-stone-800 dark:text-stone-100 tracking-tight outline-none">
                           פרק {activeEvent.num}
-                        </h3>
+                        </h2>
                       </div>
                       
                       {psalmFailed && (
-                        <div role="alert" className="flex flex-col items-center text-red-500 dark:text-red-400 pb-6">
-                          <AlertCircle size={40} className="mb-3" />
-                          <p className="text-center font-medium">{psalmError}</p>
+                        <div role="alert" className="flex flex-col items-center text-stone-800 dark:text-stone-200 pb-6">
+                          <AlertCircle size={40} className="mb-3 text-red-500 dark:text-red-400" />
+                          <p className="text-center font-medium">הטקסט של הפרק לא נטען. בדקו את החיבור לאינטרנט ונסו שוב.</p>
                           <button onClick={retry} className="mt-4 bg-stone-700 hover:bg-stone-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors">
-                            נסה שוב
+                            נסו שוב
                           </button>
                         </div>
                       )}
 
-                      <div className="text-xl md:text-2xl leading-relaxed md:leading-loose text-stone-800 dark:text-stone-200 font-serif pb-6">
+                      {!psalmReady && !psalmFailed && (
+                        <div style={{ minHeight: versesHeight.current }}>
+                          <div className="flex flex-col items-center justify-center min-h-[40vh] text-amber-600">
+                            <Loader2 className="animate-spin mb-4" size={40} />
+                            <p className="text-stone-600 dark:text-stone-400 font-medium">טוען פסוקים...</p>
+                          </div>
+                        </div>
+                      )}
+
+                      <div ref={versesRef} className="text-xl md:text-2xl leading-relaxed md:leading-loose text-stone-800 dark:text-stone-200 font-serif pb-6">
                         {psalmReady && psalm.verses.map((verse, index) => {
                           if (!verse) return null;
                           const absoluteVerseNum = getStartVerseOffset() + index + 1;
@@ -623,23 +686,12 @@
                       </div>
 
                     </div>
-                  )}
               </main>
 
               <footer className="bg-stone-800 dark:bg-stone-900 text-stone-200 py-6 px-4 shrink-0 border-t-4 border-amber-600 z-10 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] pb-10 lg:pb-6">
                 <div className="max-w-5xl mx-auto flex flex-col items-center gap-6">
                     
                     <div className="flex flex-col lg:flex-row justify-center items-center gap-4 w-full">
-                        <button 
-                          onClick={handleToday}
-                          className="flex items-center justify-center gap-2 bg-stone-700 hover:bg-stone-600 text-white px-5 py-2.5 rounded-lg text-sm transition-colors font-medium w-full lg:w-auto shrink-0 shadow-sm"
-                        >
-                          <ClockIcon size={16} />
-                          הצג את היום
-                        </button>
-
-                        <div className="h-8 w-px bg-stone-600 hidden lg:block"></div>
-
                         <div className="flex bg-stone-900 dark:bg-stone-950 p-1 rounded-lg w-full lg:w-auto shrink-0">
                           <button 
                             onClick={() => setDateMode('hebrew')} 
@@ -657,61 +709,47 @@
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-1 w-full lg:w-auto">
-                            <button 
-                                onClick={() => adjustDay(-1)} 
-                                className="bg-stone-700 hover:bg-stone-600 p-2 lg:p-2.5 rounded-lg transition-colors text-stone-300 hover:text-white shrink-0"
-                                title="יום קודם"
-                            >
-                                <ChevronRight size={18} />
-                            </button>
-
+                        <div className="flex items-stretch gap-2 w-full lg:w-auto">
                             {dateMode === 'gregorian' ? (
-                              <div className="flex items-center gap-2 bg-stone-700 px-2 lg:px-4 py-2 rounded-lg flex-1 min-w-0 lg:flex-none lg:w-auto shadow-sm">
+                              <div className="flex items-center gap-2 bg-stone-700 px-3 lg:px-4 py-2 rounded-lg flex-1 min-w-0 lg:flex-none lg:w-auto shadow-sm">
                                 <Calendar className="text-stone-400 shrink-0 hidden lg:block" size={18} />
                                 <input 
                                   type="date" 
                                   aria-label="תאריך לועזי"
                                   value={gregorianPick}
-                                  onChange={(e) => { setDateError(null); setGregorianDraft(e.target.value === selectedDate ? null : e.target.value); }}
+                                  onChange={(e) => { setGregorianDraft(e.target.value === selectedDate ? null : e.target.value); }}
                                   onBlur={() => { const date = parseDateStr(gregorianDraft); if (gregorianDraft !== null && !(date && date.year >= 1000)) setGregorianDraft(null); }}
                                   className="bg-transparent text-white outline-none w-full min-w-0 color-scheme-dark"
                                   style={{ colorScheme: 'dark' }}
                                 />
                               </div>
                             ) : (
-                              <div className="flex items-center gap-1 lg:gap-2 bg-stone-700 px-2 py-2 rounded-lg text-white w-full lg:w-auto justify-center shadow-sm flex-1 lg:flex-none h-10 min-w-0 max-[359px]:text-sm">
+                              <div className="flex items-center gap-1 lg:gap-2 bg-stone-700 px-2 py-2 rounded-lg text-white w-full lg:w-auto justify-center shadow-sm flex-1 lg:flex-none min-h-[44px] min-w-0 max-[359px]:text-sm">
                                  <CalendarDays className="text-stone-400 shrink-0 hidden lg:block" size={18} />
                                  <select 
                                     value={hebrewPick.hd} 
                                     aria-label="יום בחודש העברי"
-                                    disabled={!shownHebrew || loadingEvents}
                                     onChange={e => changeHebrewDraft({ hd: Number(e.target.value) })} 
                                     className="bg-transparent outline-none cursor-pointer p-0 lg:p-1 appearance-none text-center hover:bg-stone-600 rounded flex-1 truncate"
                                  >
-                                   {noDateYet}
                                    {[...Array(30).keys()].map(i => <option key={i+1} value={i+1} className="bg-stone-800">{getHebrewNumber(i+1)}</option>)}
                                  </select>
                                  <span className="text-stone-500 shrink-0">/</span>
                                  <select 
                                     value={hebrewPickMonth} 
                                     aria-label="חודש עברי"
-                                    disabled={!shownHebrew || loadingEvents}
                                     onChange={e => changeHebrewDraft({ hm: e.target.value })} 
                                     className="bg-transparent outline-none cursor-pointer p-0 lg:p-1 appearance-none text-center hover:bg-stone-600 rounded flex-1 truncate"
                                  >
-                                   {noDateYet}
                                    {getMonthsOfYear(hebrewPick.hy).map(m => <option key={m.en} value={m.en} className="bg-stone-800">{m.he}</option>)}
                                  </select>
                                  <span className="text-stone-500 shrink-0">/</span>
                                  <select 
                                     value={hebrewPick.hy} 
                                     aria-label="שנה עברית"
-                                    disabled={!shownHebrew || loadingEvents}
                                     onChange={e => changeHebrewDraft({ hy: Number(e.target.value) })} 
                                     className="bg-transparent outline-none cursor-pointer p-0 lg:p-1 appearance-none text-center hover:bg-stone-600 rounded flex-1 truncate"
                                  >
-                                    {noDateYet}
                                     {getYearsList(hebrewPick.hy).map(y => (
                                       <option key={y} value={y} className="bg-stone-800">{getHebrewYearString(y)}</option>
                                     ))}
@@ -723,42 +761,12 @@
                                 onClick={applyDate}
                                 aria-disabled={!datePending}
                                 aria-label="הצג את התאריך שנבחר"
-                                className={`px-2.5 lg:px-3 py-2 lg:py-2.5 rounded-lg text-sm font-medium transition-colors shrink-0 ${datePending ? 'bg-amber-700 hover:bg-amber-600 text-white shadow-sm' : 'bg-stone-700 text-stone-500 cursor-default'}`}
+                                className={`px-5 min-h-[44px] rounded-lg text-sm font-medium transition-colors shrink-0 ${datePending ? 'bg-amber-700 hover:bg-amber-600 text-white shadow-sm' : 'bg-stone-700 text-stone-500 cursor-default'}`}
                             >
                                 הצג
                             </button>
-
-                            <button 
-                                onClick={() => adjustDay(1)} 
-                                className="bg-stone-700 hover:bg-stone-600 p-2 lg:p-2.5 rounded-lg transition-colors text-stone-300 hover:text-white shrink-0"
-                                title="יום הבא"
-                            >
-                                <ChevronLeft size={18} />
-                            </button>
-                        </div>
-                        
-                        <div className="h-8 w-px bg-stone-600 hidden lg:block"></div>
-
-                        <div className="flex items-center gap-1 bg-stone-900 dark:bg-stone-950 p-1 rounded-lg w-full lg:w-auto shrink-0 shadow-sm">
-                          <button
-                            onClick={() => setIsDiaspora(false)}
-                            aria-pressed={!isDiaspora}
-                            className={`flex-1 lg:flex-none flex items-center justify-center gap-1 px-4 py-2 rounded-md transition-colors text-sm ${!isDiaspora ? 'bg-amber-600 text-white font-medium' : 'text-stone-400 hover:bg-stone-800'}`}
-                          >
-                            <MapPin size={16} />
-                            בארץ
-                          </button>
-                          <button
-                            onClick={() => setIsDiaspora(true)}
-                            aria-pressed={isDiaspora}
-                            className={`flex-1 lg:flex-none flex items-center justify-center gap-1 px-4 py-2 rounded-md transition-colors text-sm ${isDiaspora ? 'bg-amber-600 text-white font-medium' : 'text-stone-400 hover:bg-stone-800'}`}
-                          >
-                            בחו"ל
-                          </button>
                         </div>
                     </div>
-
-                    {dateError && datePending && <p role="alert" className="text-sm text-red-300 text-center -mt-2">{dateError}</p>}
 
                     <div className="w-full flex justify-center border-t border-stone-700 pt-4">
                         <button 

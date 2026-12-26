@@ -1,4 +1,5 @@
 // Unit tests for gra-logic.js: Hebcal title parsing, time-zone-independent dates, Hebrew numerals.
+// (The Hebrew calendar itself is compared with Hebcal's libraries in calendar.test.mjs.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -134,6 +135,34 @@ test('getTodayDateStr uses the local date and moves to tomorrow from 18:00', () 
   }
 });
 
+test('the civil date line is written as in Hebrew, for every month and weekday', () => {
+  const months = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const weekday = new Intl.DateTimeFormat('he-IL', { weekday: 'long', timeZone: 'UTC' });
+  let date = '2026-12-25';
+  for (let i = 0; i < 400; i++, date = addDays(date, 1)) {
+    const day = new Date(`${date}T00:00:00Z`);
+    assert.equal(logic.getCivilDateLine(date), `${weekday.format(day)}, ${months.format(day)}`);
+  }
+  assert.equal(logic.getCivilDateLine('2027-04-22'), 'יום חמישי, 22 באפריל 2027');
+});
+
+test('the word beside the date is about the date of the device, at every hour', () => {
+  assert.equal(logic.getRelativeDay('2026-12-31', '2027-01-01'), 'אתמול');
+  assert.equal(logic.getRelativeDay('2027-01-01', '2027-01-01'), 'היום');
+  assert.equal(logic.getRelativeDay('2027-01-02', '2027-01-01'), 'מחר');
+  assert.equal(logic.getRelativeDay('2027-01-03', '2027-01-01'), 'לא היום');
+  assert.equal(logic.getRelativeDay('2026-12-30', '2027-01-01'), 'לא היום');
+  for (const hour of [0, 9, 17, 18, 23]) assert.equal(logic.getCivilToday(new Date(2027, 0, 31, hour, 59)), '2027-01-31');
+});
+
+test('the place by the time zone: Israel, also by its old names, and everything else is abroad', () => {
+  for (const zone of ['Asia/Jerusalem', 'Asia/Tel_Aviv', 'Israel']) assert.equal(logic.isDiasporaTimeZone(zone), false, zone);
+  // a phone that sets its zone by its location may report one of these
+  for (const zone of ['Asia/Hebron', 'Asia/Gaza']) assert.equal(logic.isDiasporaTimeZone(zone), false, zone);
+  for (const zone of ['America/New_York', 'Europe/London', 'UTC', 'Asia/Amman']) assert.equal(logic.isDiasporaTimeZone(zone), true, zone);
+  for (const unknown of [undefined, null, '']) assert.equal(logic.isDiasporaTimeZone(unknown), false);
+});
+
 test('getDayPsalms reads the weekday from the date string, in every time zone', () => {
   for (const tz of TIME_ZONES) {
     inTimeZone(tz, () => {
@@ -141,6 +170,31 @@ test('getDayPsalms reads the weekday from the date string, in every time zone', 
       assert.deepEqual(events.map(e => e.name), ['יום שבת'], tz);
       assert.equal(defaultEvent.chapter, 92, tz);
     });
+  }
+});
+
+test('the Hebrew date and the events of a day are the same in every time zone', () => {
+  for (const tz of TIME_ZONES) {
+    inTimeZone(tz, () => {
+      assert.deepEqual(logic.getHebrewDate('2026-12-10'), { hy: 5787, hm: 'Kislev', hd: 30 }, tz);
+      assert.equal(logic.getHebrewDateLine('2026-12-10'), 'ל׳ כִּסְלֵו תשפ״ז', tz);
+      assert.equal(logic.getCivilDate(5787, 'Kislev', 30), '2026-12-10', tz);
+      assert.deepEqual(logic.getDayEvents('2026-12-10', false).map(e => e.title), ['Rosh Chodesh Tevet', 'Chanukah: 7 Candles'], tz);
+    });
+  }
+});
+
+test('the principles are written once, and the rules table shows the same sentences', () => {
+  const { PRINCIPLES } = logic;
+  assert.deepEqual(PRINCIPLES, {
+    onePsalm: 'אין אומרים שני מזמורים ביום אחד.',
+    roshChodesh: 'שיר של ראש חודש דוחה כל שיר אחר.',
+    shabbat: 'שיר של שבת דוחה שיר של יום טוב ושל חנוכה.',
+  });
+  const html = read('index.html');
+  for (const [name, sentence] of Object.entries(PRINCIPLES)) {
+    assert.ok(!html.includes(sentence), `${name} is written in index.html too`);
+    assert.ok(html.includes(`{PRINCIPLES.${name}}`), `${name} is missing from the rules table`);
   }
 });
 

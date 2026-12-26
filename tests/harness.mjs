@@ -1,11 +1,11 @@
 // Runs the real index.html in Chromium with every external request answered locally, so the
 // end-to-end tests need no network:
-//   hebcal.com/hebcal     -> @hebcal/core + @hebcal/rest-api (the libraries hebcal.com's API is built on)
-//   hebcal.com/converter  -> @hebcal/core HDate
 //   sefaria.org/api/texts -> placeholder verses ("תהלים <chapter> פסוק <verse>") with the real verse counts
 //   unpkg.com             -> react, react-dom and @babel/standalone from node_modules
 //   tailwind              -> empty stub, or (realStyles) the page's classes compiled with tailwindcss 3
 //   google fonts          -> empty stub
+//   hebcal.com            -> @hebcal/core + @hebcal/rest-api (the libraries hebcal.com's API is built on). The app no longer
+//                            asks it for anything; an installed copy of an older page, with today's sw.js, still does.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -82,10 +82,13 @@ async function realTailwind() {
  *   colorScheme  'light' (default) or 'dark' device setting
  *   realStyles   load real Tailwind styles (for layout checks) instead of none
  *   width        viewport width (default 400)
+ *   isMobile     a phone's browser, which can enlarge text without the rest (text-size-adjust)
+ *   saved        what localStorage holds from earlier visits, as { key: value }
+ *   init         a function to run in the page before the app
  * Returns { context, page, errors, apiRequests, setOffline(bool) }; offline fails every request, local ones too.
  */
-export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', now, delay = () => 0, fail = () => false, serviceWorkers = 'block', fakeTimers = false, colorScheme = 'light', realStyles = false, width = 400 } = {}) {
-  const context = await browser.newContext({ timezoneId, serviceWorkers, colorScheme, viewport: { width, height: 900 } });
+export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', now, delay = () => 0, fail = () => false, serviceWorkers = 'block', fakeTimers = false, colorScheme = 'light', realStyles = false, width = 400, isMobile = false, saved, init } = {}) {
+  const context = await browser.newContext({ timezoneId, serviceWorkers, colorScheme, isMobile, viewport: { width, height: 900 } });
   const errors = [];
   const apiRequests = [];
   let offline = false;
@@ -131,10 +134,15 @@ export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', 
     errors.push(`unexpected request ${url}`);
     return route.abort();
   });
+  if (init) await context.addInitScript(init);
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   if (now !== undefined && fakeTimers) await page.clock.install({ time: new Date(now) });
   else if (now !== undefined) await page.clock.setFixedTime(new Date(now));
+  if (saved) {
+    await page.goto(new URL('manifest.json', appUrl).href); // same origin, without the app
+    await page.evaluate(entries => { for (const [key, value] of entries) localStorage.setItem(key, value); }, Object.entries(saved));
+  }
   await page.goto(appUrl);
   return { context, page, errors, apiRequests, setOffline: value => { offline = value; } };
 }
@@ -146,7 +154,7 @@ export async function readScreen(page, timeout = 10000) {
     const screen = await page.evaluate(() => {
       const main = document.querySelector('main');
       const text = document.body.innerText;
-      if (!main || text.includes('מחשב זמנים ומועדים') || text.includes('טוען פסוקים')) return null;
+      if (!main || text.includes('טוען פסוקים')) return null;
       return {
         hebrewDate: document.querySelector('header .font-serif')?.textContent.trim() || '',
         chips: [...main.querySelectorAll('[data-testid=psalm-chip]')].map(b => ({
@@ -154,7 +162,7 @@ export async function readScreen(page, timeout = 10000) {
           active: b.getAttribute('aria-pressed') === 'true',
           graDefault: !!b.querySelector('[data-testid=gra-default]'),
         })),
-        heading: main.querySelector('h3')?.textContent.trim() || '',
+        heading: main.querySelector('h2')?.textContent.trim() || '',
         verses: [...main.querySelectorAll('[data-testid=verse]')].map(v => ({
           num: v.querySelector('span').textContent.trim(),
           text: v.querySelector('p').textContent.trim(),

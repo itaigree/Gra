@@ -1,13 +1,19 @@
 // Checks every day of the years the app offers (5700-5849), in Israel and abroad, against the rules
 // table shown in the app ("הצג את לוח הכללים השלם"). The expected psalm is worked out from the Hebrew
-// date and the weekday only; the app's answer comes from real Hebcal event data, as in production.
+// date and the weekday only; the app's answer comes from Hebcal event data.
+// The app works out the calendar by itself (gra-logic.js), with no server: on the same days, its events, Hebrew dates and
+// date lines are compared with Hebcal's own libraries.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { HDate, months, gematriya } from '@hebcal/core';
 import { hebcalJson } from './hebcal-mock.mjs';
 import logic from '../gra-logic.js';
 
-const { getDayPsalms, formatDateStr, HEBREW_DAY_NAMES } = logic;
+const {
+  getDayPsalms, getHolidayPsalm, getDecidingPrinciple, getDayEvents, getHebrewDate, getHebrewDateLine, getCivilDate, getMonthsOfYear,
+  formatDateStr, parseDateStr, HEBREW_DAY_NAMES, PSALM_TEXTS, PRINCIPLES,
+} = logic;
 const { TISHREI, NISAN, SIVAN, KISLEV, ADAR_I, ADAR_II } = months;
 const [SUN, MON, TUE, WED, THU, FRI, SAT] = [0, 1, 2, 3, 4, 5, 6];
 const ALL = [SUN, MON, TUE, WED, THU, FRI, SAT];
@@ -117,11 +123,22 @@ function expectedDay(hd, dow, isDiaspora) {
   return { chips, psalm };
 }
 
+// What is wrong with the app's own Hebrew date for this day, compared with @hebcal/core
+function dateFailures(dateStr, hd) {
+  const own = getHebrewDate(dateStr);
+  const wanted = { hy: hd.getFullYear(), hm: hd.getMonthName(), hd: hd.getDate() };
+  const failures = [];
+  if (!isDeepStrictEqual(own, wanted)) failures.push(`${dateStr}: ${JSON.stringify(own)}, not ${JSON.stringify(wanted)}`);
+  if (getHebrewDateLine(dateStr) !== hd.renderGematriya()) failures.push(`${dateStr}: "${getHebrewDateLine(dateStr)}", not "${hd.renderGematriya()}"`);
+  if (getCivilDate(own.hy, own.hm, own.hd) !== dateStr) failures.push(`${dateStr}: converting back gives ${getCivilDate(own.hy, own.hm, own.hd)}`);
+  return failures;
+}
+
 function sweep(isDiaspora) {
   const start = new HDate(1, TISHREI, 5700).greg();
   const end = new HDate(29, months.ELUL, 5849).greg();
   const monthCache = new Map();
-  const failures = [];
+  const failures = [], calendarFailures = [], principleFailures = [], texts = new Set();
   let days = 0;
   for (let t = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
     t <= Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()); t += 86400000) {
@@ -136,6 +153,23 @@ function sweep(isDiaspora) {
     const hd = new HDate(new Date(y, mo - 1, d));
     const want = expectedDay(hd, g.getUTCDay(), isDiaspora);
     const { events, defaultEvent } = getDayPsalms(dateStr, monthCache.get(key), isDiaspora);
+    for (const e of events) texts.add(e.chapter);
+
+    // the app's own calendar: the same titles as Hebcal's (of those it reacts to), and so the same psalms
+    const ownEvents = getDayEvents(dateStr, isDiaspora);
+    const hebcalEvents = monthCache.get(key).filter(e => e.date === dateStr &&
+      (e.title.includes('Rosh Chodesh') || getHolidayPsalm(e.title, g.getUTCDay(), isDiaspora))).map(({ title, date }) => ({ title, date }));
+    if (!isDeepStrictEqual(ownEvents, hebcalEvents)) calendarFailures.push(`${dateStr}: ${JSON.stringify(ownEvents)}, not ${JSON.stringify(hebcalEvents)}`);
+    const own = getDayPsalms(dateStr, ownEvents, isDiaspora);
+    if (!isDeepStrictEqual(own, { events, defaultEvent })) calendarFailures.push(`${dateStr}: ${JSON.stringify(own)}, not ${JSON.stringify({ events, defaultEvent })}`);
+    calendarFailures.push(...dateFailures(dateStr, hd));
+
+    // the principle beside the ruling: Rosh Chodesh over anything, Shabbat over a festival or Chanukah, and no other reason
+    const isRoshChodesh = want.chips.includes('ראש חודש');
+    const overHoliday = g.getUTCDay() === SAT && want.chips.length > 1 && !want.chips.includes(SHUSHAN_PURIM);
+    const wantedPrinciple = isRoshChodesh ? PRINCIPLES.roshChodesh : overHoliday ? PRINCIPLES.shabbat : null;
+    const principle = getDecidingPrinciple(dateStr, ownEvents, isDiaspora);
+    if (principle !== wantedPrinciple) principleFailures.push(`${dateStr} [${want.chips.join(', ')}]: ${principle}, not ${wantedPrinciple}`);
     const got = { chips: events.map(e => e.name), psalm: defaultEvent.chapter };
     days++;
     for (const e of events) {
@@ -154,13 +188,95 @@ function sweep(isDiaspora) {
         `expected ${want.psalm} [${want.chips.join(', ')}] got ${got.psalm} [${got.chips.join(', ')}]`);
     }
   }
-  return { days, failures };
+  return { days, failures, calendarFailures, principleFailures, texts };
 }
+
+const sweeps = new Map();
+const sweepOnce = (isDiaspora) => {
+  if (!sweeps.has(isDiaspora)) sweeps.set(isDiaspora, sweep(isDiaspora));
+  return sweeps.get(isDiaspora);
+};
 
 for (const isDiaspora of [false, true]) {
   test(`every day 5700-5849 ${isDiaspora ? 'abroad' : 'in Israel'} follows the rules table`, () => {
-    const { days, failures } = sweep(isDiaspora);
+    const { days, failures } = sweepOnce(isDiaspora);
     assert.ok(days > 54000, `only ${days} days checked`);
     assert.equal(failures.length, 0, `${failures.length} wrong days, e.g.:\n${failures.slice(0, 25).join('\n')}`);
   });
 }
+
+for (const isDiaspora of [false, true]) {
+  test(`the app's own calendar agrees with Hebcal on every day 5700-5849 ${isDiaspora ? 'abroad' : 'in Israel'}`, () => {
+    const { days, calendarFailures } = sweepOnce(isDiaspora);
+    assert.ok(days > 54000, `only ${days} days checked`);
+    assert.equal(calendarFailures.length, 0, `${calendarFailures.length} differences, e.g.:\n${calendarFailures.slice(0, 25).join('\n')}`);
+  });
+}
+
+test('the principle beside the ruling is given on the right days only, 5700-5849', () => {
+  for (const isDiaspora of [false, true]) {
+    const { principleFailures } = sweepOnce(isDiaspora);
+    assert.equal(principleFailures.length, 0, `${principleFailures.length} wrong days, e.g.:\n${principleFailures.slice(0, 25).join('\n')}`);
+  }
+});
+
+test('the texts saved ahead are exactly those the app can choose, 5700-5849', () => {
+  const chosen = new Set([false, true].flatMap(isDiaspora => [...sweepOnce(isDiaspora).texts]));
+  assert.equal(new Set(PSALM_TEXTS).size, PSALM_TEXTS.length, 'a text is listed twice');
+  assert.deepEqual([...PSALM_TEXTS].map(String).sort(), [...chosen].map(String).sort());
+});
+
+test('Hebrew dates agree with @hebcal/core across the civil years the app accepts (1000-9999)', () => {
+  const failures = [];
+  let days = 0;
+  const check = (y, m, d) => {
+    const date = new Date(2000, 0, 1);
+    date.setFullYear(y, m - 1, d);
+    failures.push(...dateFailures(formatDateStr(y, m, d), new HDate(date)));
+    days++;
+  };
+  for (let y = 1000; y <= 9999; y++) {
+    check(y, 1, 1);
+    check(y, 1 + y % 12, 1 + y % 28);
+    check(y, 12, 31);
+  }
+  // and every day of a few whole years, the first and the last among them
+  for (const y of [1000, 1240, 1582, 1900, 2239, 2240, 4000, 9999]) {
+    for (let t = Date.UTC(y, 0, 1); new Date(t).getUTCFullYear() === y; t += 86400000) {
+      const g = new Date(t);
+      check(y, g.getUTCMonth() + 1, g.getUTCDate());
+    }
+  }
+  assert.ok(days > 29000, `only ${days} days checked`);
+  assert.equal(failures.length, 0, `${failures.length} differences, e.g.:\n${failures.slice(0, 25).join('\n')}`);
+});
+
+test('holidays outside the usual years agree with Hebcal too', () => {
+  for (const year of [1000, 1700, 2300, 9999]) {
+    for (const isDiaspora of [false, true]) {
+      for (let month = 1; month <= 12; month++) {
+        const items = hebcalJson(new URLSearchParams({ year, month, i: isDiaspora ? 'off' : 'on' })).items;
+        for (let day = 1; parseDateStr(formatDateStr(year, month, day)); day++) {
+          const dateStr = formatDateStr(year, month, day);
+          assert.deepEqual(getDayPsalms(dateStr, getDayEvents(dateStr, isDiaspora), isDiaspora), getDayPsalms(dateStr, items, isDiaspora), dateStr);
+        }
+      }
+    }
+  }
+});
+
+test('the 30th of a month of 29 days is its last day, in every month of the years offered', () => {
+  for (let year = 5700; year < 5850; year++) {
+    for (const { en } of getMonthsOfYear(year)) {
+      const days = HDate.daysInMonth(HDate.monthFromName(en), year);
+      assert.equal(getCivilDate(year, en, 30), getCivilDate(year, en, days), `${en} ${year}`);
+      assert.deepEqual(getHebrewDate(getCivilDate(year, en, 30)), { hy: year, hm: en, hd: days });
+    }
+  }
+});
+
+test('a Hebrew date outside the years the app can show has no civil date', () => {
+  assert.equal(getCivilDate(13760, 'Cheshvan', 28), '9999-12-31');
+  assert.equal(getCivilDate(13760, 'Cheshvan', 29), null);
+  assert.equal(getCivilDate(5788, 'Adar II', 14), null); // a regular year has a single Adar
+});
