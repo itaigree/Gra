@@ -78,10 +78,10 @@ test('holidays on the first of a Gregorian month are found from America', async 
   assert.deepEqual(crowned(screen), ['ראש חודש']);
   await context.close();
 
-  // Thu 1 Oct 2026 = 20 Tishrei 5787, Chol HaMoed Sukkot
+  // Thu 1 Oct 2026 = 20 Tishrei 5787, Chol HaMoed Sukkot (in America the app starts on "בחו"ל")
   ({ page, context } = await open({ timezoneId: 'America/New_York', now: '2026-10-01T09:00:00-04:00' }));
   screen = await readScreen(page);
-  assert.deepEqual(crowned(screen), ['ה\' דחוה"מ סוכות']);
+  assert.deepEqual(crowned(screen), ['ד\' דחוה"מ סוכות']);
   assert.equal(screen.heading, 'פרק פא');
   await context.close();
 });
@@ -346,6 +346,100 @@ test('the location choice is remembered', async () => {
   assert.deepEqual(chipNames(screen), ['יום שבת', 'שני של שבועות (חו"ל)']);
   assert.equal(await page.getByRole('button', { name: 'בחו"ל' }).getAttribute('aria-pressed'), 'true');
   await context.close();
+});
+
+const placeButton = (page, name) => page.locator('header').getByRole('button', { name, exact: true });
+const placeState = async (page) => ({
+  israel: await placeButton(page, 'בארץ').getAttribute('aria-pressed'),
+  abroad: await placeButton(page, 'בחו"ל').getAttribute('aria-pressed'),
+  note: await page.getByText('נבחר לפי אזור הזמן של המכשיר').count(),
+  saved: await page.evaluate(() => localStorage.getItem('shir-shel-yom-diaspora')),
+});
+
+test('the first opening chooses the place by the time zone, says so once, and saves it', async () => {
+  // Thu 29 Apr 2027: an ordinary day in Israel, the 8th day of Pesach abroad
+  for (const [timezoneId, now, israel, crown, heading] of [
+    ['Asia/Jerusalem', '2027-04-29T09:00:00+03:00', true, 'יום חמישי', 'פרק פא'],
+    ['America/New_York', '2027-04-29T09:00:00-04:00', false, 'אחרון של פסח (חו"ל)', 'פרק קלח'],
+  ]) {
+    const { page, context } = await open({ timezoneId, now });
+    let screen = await readScreen(page);
+    assert.deepEqual(crowned(screen), [crown], timezoneId);
+    assert.equal(screen.heading, heading, timezoneId);
+    const chosen = { israel: String(israel), abroad: String(!israel), saved: israel ? '0' : '1' };
+    assert.deepEqual(await placeState(page), { ...chosen, note: 1 }, timezoneId);
+    await nextDay(page); // the note is about the place, and stays while the days are looked through
+    assert.equal((await placeState(page)).note, 1);
+    await page.reload(); // the next opening has nothing to explain
+    screen = await readScreen(page);
+    assert.deepEqual(crowned(screen), [crown], timezoneId);
+    assert.deepEqual(await placeState(page), { ...chosen, note: 0 }, timezoneId);
+    await context.close();
+  }
+});
+
+test('the note about the place goes once the switch is used, also to confirm the choice', async () => {
+  for (const pressed of ['בארץ', 'בחו"ל']) {
+    const { page, context } = await open({ now: '2027-04-29T09:00:00+03:00' });
+    await readScreen(page);
+    await placeButton(page, pressed).click();
+    const israel = pressed === 'בארץ';
+    assert.deepEqual(await placeState(page), { israel: String(israel), abroad: String(!israel), note: 0, saved: israel ? '0' : '1' });
+    await context.close();
+  }
+});
+
+test('a place that was saved wins over the time zone, with nothing said', async () => {
+  for (const [timezoneId, saved, crown] of [['America/New_York', '0', 'יום חמישי'], ['Asia/Jerusalem', '1', 'אחרון של פסח (חו"ל)']]) {
+    const { page, context } = await open({ timezoneId, now: '2027-04-29T12:00:00+00:00', saved: { 'shir-shel-yom-diaspora': saved } });
+    assert.deepEqual(crowned(await readScreen(page)), [crown], timezoneId);
+    const state = await placeState(page);
+    assert.deepEqual([state.note, state.saved], [0, saved], timezoneId);
+    await context.close();
+  }
+});
+
+test('when the time zone cannot be read, or nothing can be saved, the app still opens, on "בארץ"', async () => {
+  const { page, context, errors } = await open({
+    timezoneId: 'America/New_York', now: '2027-04-29T09:00:00-04:00',
+    init: () => {
+      Intl.DateTimeFormat.prototype.resolvedOptions = () => { throw new Error('no time zone'); };
+      Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
+    },
+  });
+  assert.deepEqual(crowned(await readScreen(page)), ['יום חמישי']);
+  assert.equal(await placeButton(page, 'בארץ').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('every header control is large enough and nothing covers it, on phones and desktops (real styles)', async () => {
+  for (const width of [320, 360, 390, 768, 1280]) {
+    for (const [now, step] of [['2026-09-10T09:00:00+03:00', nextDay], ['2026-09-10T19:00:00+03:00', prevDay], ['2026-09-10T19:00:00+03:00', nextDay]]) {
+      const { page, context } = await open({ now, realStyles: true, width });
+      await readScreen(page);
+      for (const move of [null, step]) {
+        if (move) await move(page);
+        const problems = await page.evaluate(() => {
+          const found = [];
+          if (document.documentElement.scrollWidth > innerWidth) found.push(`page scrolls sideways (${document.documentElement.scrollWidth}px)`);
+          const buttons = [...document.querySelectorAll('header button')].filter(b => b.getAttribute('aria-label') !== 'מצב כהה');
+          for (const el of buttons) {
+            const box = el.getBoundingClientRect();
+            const name = el.textContent.trim();
+            if (box.height < 44 || box.width < 44) found.push(`${name} is ${box.width}x${box.height}`);
+            if (el.scrollWidth > el.clientWidth) found.push(`${name} does not fit`);
+            if (box.left < 0 || box.right > innerWidth) found.push(`${name} is off screen`);
+            const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            if (!(hit === el || el.contains(hit))) found.push(`${name} is covered by ${hit?.textContent.trim() || hit?.tagName}`);
+          }
+          return found;
+        });
+        assert.deepEqual(problems, [], `${width}px, ${now}`);
+      }
+      await context.close();
+    }
+  }
 });
 
 test('the rules table closes with Escape', async () => {

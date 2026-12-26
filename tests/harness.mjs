@@ -82,9 +82,11 @@ async function realTailwind() {
  *   colorScheme  'light' (default) or 'dark' device setting
  *   realStyles   load real Tailwind styles (for layout checks) instead of none
  *   width        viewport width (default 400)
+ *   saved        what localStorage holds from earlier visits, as { key: value }
+ *   init         a function to run in the page before the app
  * Returns { context, page, errors, apiRequests, setOffline(bool) }; offline fails every request, local ones too.
  */
-export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', now, delay = () => 0, fail = () => false, serviceWorkers = 'block', fakeTimers = false, colorScheme = 'light', realStyles = false, width = 400 } = {}) {
+export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', now, delay = () => 0, fail = () => false, serviceWorkers = 'block', fakeTimers = false, colorScheme = 'light', realStyles = false, width = 400, saved, init } = {}) {
   const context = await browser.newContext({ timezoneId, serviceWorkers, colorScheme, viewport: { width, height: 900 } });
   const errors = [];
   const apiRequests = [];
@@ -131,10 +133,15 @@ export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', 
     errors.push(`unexpected request ${url}`);
     return route.abort();
   });
+  if (init) await context.addInitScript(init);
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   if (now !== undefined && fakeTimers) await page.clock.install({ time: new Date(now) });
   else if (now !== undefined) await page.clock.setFixedTime(new Date(now));
+  if (saved) {
+    await page.goto(new URL('manifest.json', appUrl).href); // same origin, without the app
+    await page.evaluate(entries => { for (const [key, value] of entries) localStorage.setItem(key, value); }, Object.entries(saved));
+  }
   await page.goto(appUrl);
   return { context, page, errors, apiRequests, setOffline: value => { offline = value; } };
 }

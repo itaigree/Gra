@@ -163,6 +163,10 @@
       : dateStr === addDays(today, 1) ? 'מחר'
       : 'לא היום';
 
+  // המקום לפי אזור הזמן של המכשיר, לפתיחה הראשונה: האזור של ישראל, גם בשמותיו הישנים, הוא בארץ, וכל אזור אחר הוא בחו"ל.
+  // כשאי אפשר לדעת מה האזור: בארץ
+  const isDiasporaTimeZone = (timeZone) => !!timeZone && !['Asia/Jerusalem', 'Asia/Tel_Aviv', 'Israel'].includes(timeZone);
+
   // === הלוח העברי, לפי החשבון הקבוע ===
   // מחושב כאן, בלי שרת, כדי שהאפליקציה תדע תמיד איזה יום היום, גם בלי קליטה. tests/calendar.test.mjs משווה כל יום
   // בשנים 5700-5849, בארץ ובחו"ל, לספריות של Hebcal.
@@ -431,7 +435,7 @@
     getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, isHebrewLeapYear, getMonthsOfYear, monthInYear,
     getHebrewDate, getCivilDate, getHebrewDateLine, getDayEvents,
     parseDateStr, formatDateStr, getDayOfWeek, addDays, getCivilToday, getTodayDateStr,
-    getCivilDateLine, getRelativeDay,
+    getCivilDateLine, getRelativeDay, isDiasporaTimeZone,
     getHolidayPsalm, getDayPsalms,
   };
 });

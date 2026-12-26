@@ -155,6 +155,12 @@ test('the word beside the date is about the date of the device, at every hour', 
   for (const hour of [0, 9, 17, 18, 23]) assert.equal(logic.getCivilToday(new Date(2027, 0, 31, hour, 59)), '2027-01-31');
 });
 
+test('the place by the time zone: Israel, also by its old names, and everything else is abroad', () => {
+  for (const zone of ['Asia/Jerusalem', 'Asia/Tel_Aviv', 'Israel']) assert.equal(logic.isDiasporaTimeZone(zone), false, zone);
+  for (const zone of ['America/New_York', 'Europe/London', 'UTC', 'Asia/Amman']) assert.equal(logic.isDiasporaTimeZone(zone), true, zone);
+  for (const unknown of [undefined, null, '']) assert.equal(logic.isDiasporaTimeZone(unknown), false);
+});
+
 test('getDayPsalms reads the weekday from the date string, in every time zone', () => {
   for (const tz of TIME_ZONES) {
     inTimeZone(tz, () => {

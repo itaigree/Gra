@@ -34,7 +34,7 @@
 
     <!-- חישוב השיר של היום (משותף לאתר ולבדיקות). v הוא טביעת האצבע של הקובץ, כדי שדף חדש לא יקבל בקליטה חלשה את
          הקובץ הישן מהזיכרון. אחרי שינוי בקובץ מעדכנים כאן וב-sw.js; הבדיקות נכשלות אם שוכחים, ואומרות מה הערך החדש -->
-    <script src="./gra-logic.js?v=0724c931"></script>
+    <script src="./gra-logic.js?v=8cb1cfe8"></script>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -86,7 +86,7 @@
         const {
           getHebrewNumber, getHebrewVerseNumber, getHebrewYearString, getMonthsOfYear, monthInYear,
           getHebrewDate, getCivilDate, getHebrewDateLine, getDayEvents, HEBREW_MONTHS,
-          parseDateStr, addDays, getCivilToday, getTodayDateStr, getCivilDateLine, getRelativeDay, getDayPsalms, PSALM_TEXTS
+          parseDateStr, addDays, getCivilToday, getTodayDateStr, getCivilDateLine, getRelativeDay, isDiasporaTimeZone, getDayPsalms, PSALM_TEXTS
         } = window.GraLogic;
 
         const YEARS_LIST = Array.from({length: 150}, (_, i) => 5700 + i);
@@ -95,6 +95,14 @@
         // localStorage משותף לכל האפליקציות ב-itaigree.github.io, ולכן המפתח מתחיל בשם האפליקציה
         const DIASPORA_KEY = 'shir-shel-yom-diaspora';
         const THEME_KEY = 'shir-shel-yom-theme';
+        // המקום שנשמר, ובפתיחה הראשונה: לפי אזור הזמן של המכשיר (isGuess)
+        const getPlace = () => {
+          let saved = null, timeZone;
+          try { saved = localStorage.getItem(DIASPORA_KEY); } catch (e) {}
+          if (saved !== null) return { isDiaspora: saved === '1', isGuess: false };
+          try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+          return { isDiaspora: isDiasporaTimeZone(timeZone), isGuess: true };
+        };
         const getSavedTheme = () => { try { return localStorage.getItem(THEME_KEY); } catch (e) { return null; } };
 
         // <dialog> נפתח מעל הדף: קורא מסך מכריז עליו, המקלדת נשארת בתוכו, ובסגירה המיקוד חוזר לכפתור שפתח אותו
@@ -269,9 +277,7 @@
           const isEvening = todayDate !== getCivilToday(now);
           const relativeDay = getRelativeDay(selectedDate, getCivilToday(now));
           const [dateMode, setDateMode] = useState('hebrew');
-          const [isDiaspora, setIsDiaspora] = useState(() => {
-            try { return localStorage.getItem(DIASPORA_KEY) === '1'; } catch (e) { return false; }
-          });
+          const [{ isDiaspora, isGuess }, setPlace] = useState(getPlace);
           const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
           
           // התאריך העברי, השירים של היום והפסיקה מחושבים כאן, בלי שרת, ולכן מוצגים תמיד ומיד
@@ -522,20 +528,39 @@
                         <DayButton icon={ChevronLeft} label="יום הבא" onClick={() => adjustDay(1)} />
                     </div>
 
-                    <div className="flex justify-center items-center gap-2 mt-1 min-h-[44px] text-sm">
-                        {isOtherDay ? (
-                            <>
-                                <span data-testid="relative-day" className="font-bold text-stone-900 dark:text-stone-100">{relativeDay}</span>
-                                <button onClick={backToToday} className="min-h-[44px] px-3 rounded-lg font-medium text-amber-800 dark:text-amber-300 underline underline-offset-4 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors">
-                                    {isEvening ? 'לשיר של מחר' : 'חזרה להיום'}
+                    <div className="flex justify-between items-center gap-2 mt-2 text-sm">
+                        <div className="text-right leading-tight text-stone-600 dark:text-stone-300">
+                            {isOtherDay ? (
+                                <div className="flex flex-wrap items-center gap-x-1">
+                                    <span data-testid="relative-day" className="font-bold text-stone-900 dark:text-stone-100">{relativeDay}</span>
+                                    <button onClick={backToToday} className="min-h-[44px] px-2 rounded-lg font-medium text-amber-800 dark:text-amber-300 underline underline-offset-4 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors">
+                                        {isEvening ? 'לשיר של מחר' : 'חזרה להיום'}
+                                    </button>
+                                </div>
+                            ) : isEvening ? (
+                                <p className="text-xs">מ-18:00 מוצג השיר של מחר בבוקר</p>
+                            ) : (
+                                <p>היום</p>
+                            )}
+                        </div>
+
+                        <div className="flex shrink-0 rounded-lg border border-stone-300 dark:border-stone-700">
+                            {[[false, 'בארץ'], [true, 'בחו"ל']].map(([value, label]) => (
+                                <button
+                                    key={label}
+                                    onClick={() => setPlace({ isDiaspora: value, isGuess: false })}
+                                    aria-pressed={isDiaspora === value}
+                                    className={`flex items-center gap-1 min-h-[44px] px-3 first:rounded-s-[7px] last:rounded-e-[7px] [outline-offset:-3px] transition-colors ${isDiaspora === value
+                                        ? 'bg-stone-200 text-stone-900 font-bold dark:bg-stone-700 dark:text-white'
+                                        : 'text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800'}`}
+                                >
+                                    {!value && <MapPin size={14} className="hidden min-[360px]:block" />}
+                                    {label}
                                 </button>
-                            </>
-                        ) : isEvening ? (
-                            <p className="text-xs text-stone-600 dark:text-stone-300">מ-18:00 מוצג השיר של מחר בבוקר</p>
-                        ) : (
-                            <p className="text-stone-600 dark:text-stone-300">היום</p>
-                        )}
+                            ))}
+                        </div>
                     </div>
+                    {isGuess && <p className="mt-1 text-left text-xs text-stone-600 dark:text-stone-300">נבחר לפי אזור הזמן של המכשיר</p>}
                 </div>
               </header>
 
@@ -692,26 +717,6 @@
                             >
                                 הצג
                             </button>
-                        </div>
-                        
-                        <div className="h-8 w-px bg-stone-600 hidden lg:block"></div>
-
-                        <div className="flex items-center gap-1 bg-stone-900 dark:bg-stone-950 p-1 rounded-lg w-full lg:w-auto shrink-0 shadow-sm">
-                          <button
-                            onClick={() => setIsDiaspora(false)}
-                            aria-pressed={!isDiaspora}
-                            className={`flex-1 lg:flex-none flex items-center justify-center gap-1 px-4 py-2 rounded-md transition-colors text-sm ${!isDiaspora ? 'bg-amber-600 text-white font-medium' : 'text-stone-400 hover:bg-stone-800'}`}
-                          >
-                            <MapPin size={16} />
-                            בארץ
-                          </button>
-                          <button
-                            onClick={() => setIsDiaspora(true)}
-                            aria-pressed={isDiaspora}
-                            className={`flex-1 lg:flex-none flex items-center justify-center gap-1 px-4 py-2 rounded-md transition-colors text-sm ${isDiaspora ? 'bg-amber-600 text-white font-medium' : 'text-stone-400 hover:bg-stone-800'}`}
-                          >
-                            בחו"ל
-                          </button>
                         </div>
                     </div>
 
