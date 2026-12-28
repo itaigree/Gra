@@ -818,10 +818,15 @@
         // ספירת ביקורים: Cloudflare Web Analytics. בלי עוגיות, ושום דבר לא נשמר במכשיר.
         // ה-token אינו סוד. הוא שייך לאתר itaigree.github.io ב-Cloudflare, שמשותף לכל האפליקציות שם
         // (מבדילים ביניהן לפי הנתיב, /Gra/). הספירה פועלת רק באתר עצמו, לא בהרצה מקומית ולא בבדיקות.
+        // לא נספרים גם דפדפן שתוכנה מפעילה (webdriver) ומכשיר שסומן בפתיחה חד-פעמית של הקישור
+        // https://itaigree.github.io/Animalstoothbrush/?count=off (count=on מבטל). הסימון משותף לכל האפליקציות באתר.
         (function () {
             var token = '4864148512d8457ba7273e41117cb49d'; // '' = כבוי
             var host = 'itaigree.github.io';
             if (!token || location.protocol !== 'https:' || location.hostname !== host) return;
+            var skip = navigator.webdriver;
+            try { skip = skip || localStorage.getItem('noVisitCount'); } catch (e) {}
+            if (skip) return;
             var script = document.createElement('script');
             script.defer = true;
             script.src = 'https://static.cloudflareinsights.com/beacon.min.js';
