@@ -1961,12 +1961,19 @@ const withCoffee = (url) => (html) => {
   return changed;
 };
 
-test('the coffee button opens the bit link, and without a link there is no button', async () => {
+test('the coffee button opens the bit link on a phone and shows a QR code on a computer, and without a link there is no button', async () => {
   const url = 'https://www.bitpay.co.il/app/me/example';
-  const { page, context } = await open({ edit: withCoffee(url) });
-  const button = page.getByRole('link', { name: 'קנה לי קפה!' });
+  const phone = await open({ edit: withCoffee(url), userAgent: 'Mozilla/5.0 (Linux; Android 16) Chrome/143.0 Mobile Safari/537.36' });
+  const button = phone.page.getByRole('link', { name: 'קנה לי קפה!' });
   await button.waitFor();
   assert.equal(await button.getAttribute('href'), url);
+  assert.equal(await phone.page.getByText('קנה לי קפה!').count(), 1);
+  await phone.context.close();
+  const { page, context } = await open({ edit: withCoffee(url) });
+  const code = page.getByRole('img', { name: 'קוד QR לתשלום ב-bit' });
+  await page.getByText('קנה לי קפה!').click();
+  await code.waitFor();
+  assert.equal(await page.getByRole('link', { name: 'קנה לי קפה!' }).count(), 0);
   await context.close();
   const none = await open({ edit: withCoffee('') });
   await readScreen(none.page);
