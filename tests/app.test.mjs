@@ -1961,8 +1961,8 @@ const withCoffee = (url) => (html) => {
   return changed;
 };
 
-test('the coffee button opens the PayPal link, and without a link there is no button', async () => {
-  const url = 'https://paypal.me/example';
+test('the coffee button opens the bit link, and without a link there is no button', async () => {
+  const url = 'https://www.bitpay.co.il/app/me/example';
   const { page, context } = await open({ edit: withCoffee(url) });
   const button = page.getByRole('link', { name: 'קנה לי קפה!' });
   await button.waitFor();
@@ -1977,7 +1977,7 @@ test('the coffee button opens the PayPal link, and without a link there is no bu
 test('every footer control can be reached on phones, tablets and desktops (real styles)', async () => {
   for (const width of [320, 360, 768, 1024, 1440]) {
     for (const mode of ['hebrew', 'gregorian']) {
-      const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', realStyles: true, width, edit: withCoffee('https://paypal.me/example') });
+      const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', realStyles: true, width, edit: withCoffee('https://www.bitpay.co.il/app/me/example') });
       await readScreen(page);
       if (mode === 'gregorian') {
         await showGregorian(page);
