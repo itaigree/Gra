@@ -85,9 +85,10 @@ async function realTailwind() {
  *   isMobile     a phone's browser, which can enlarge text without the rest (text-size-adjust)
  *   saved        what localStorage holds from earlier visits, as { key: value }
  *   init         a function to run in the page before the app
+ *   edit(html)   changes index.html on its way to the browser
  * Returns { context, page, errors, apiRequests, setOffline(bool) }; offline fails every request, local ones too.
  */
-export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', now, delay = () => 0, fail = () => false, serviceWorkers = 'block', fakeTimers = false, colorScheme = 'light', realStyles = false, width = 400, isMobile = false, saved, init } = {}) {
+export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', now, delay = () => 0, fail = () => false, serviceWorkers = 'block', fakeTimers = false, colorScheme = 'light', realStyles = false, width = 400, isMobile = false, saved, init, edit } = {}) {
   const context = await browser.newContext({ timezoneId, serviceWorkers, colorScheme, isMobile, viewport: { width, height: 900 } });
   const errors = [];
   const apiRequests = [];
@@ -115,6 +116,7 @@ export async function openApp(browser, appUrl, { timezoneId = 'Asia/Jerusalem', 
       if (failure === '404') return route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not Found' });
       if (failure === 'abort') return route.abort('internetdisconnected');
       if (failure === 'hang') return;
+      if (edit && url === appUrl) return route.fulfill({ body: edit(fs.readFileSync(path.join(REPO, 'index.html'), 'utf8')), contentType: 'text/html; charset=utf-8' });
       return route.continue();
     }
     // (an API request asks fail() only once, in respond: some tests count the calls)

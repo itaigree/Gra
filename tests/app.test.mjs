@@ -1954,10 +1954,30 @@ test('switching the theme back to the device setting follows the device again', 
   await context.close();
 });
 
+// The page with this link behind "קנה לי קפה!" ('' = none), whatever link it has now
+const withCoffee = (url) => (html) => {
+  const changed = html.replace(/const COFFEE_URL = '[^']*';/, `const COFFEE_URL = '${url}';`);
+  assert.ok(changed.includes(`const COFFEE_URL = '${url}';`));
+  return changed;
+};
+
+test('the coffee button opens the PayPal link, and without a link there is no button', async () => {
+  const url = 'https://paypal.me/example';
+  const { page, context } = await open({ edit: withCoffee(url) });
+  const button = page.getByRole('link', { name: 'קנה לי קפה!' });
+  await button.waitFor();
+  assert.equal(await button.getAttribute('href'), url);
+  await context.close();
+  const none = await open({ edit: withCoffee('') });
+  await readScreen(none.page);
+  assert.equal(await none.page.getByText('קנה לי קפה!').count(), 0);
+  await none.context.close();
+});
+
 test('every footer control can be reached on phones, tablets and desktops (real styles)', async () => {
   for (const width of [320, 360, 768, 1024, 1440]) {
     for (const mode of ['hebrew', 'gregorian']) {
-      const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', realStyles: true, width });
+      const { page, context } = await open({ now: '2026-10-25T09:00:00+02:00', realStyles: true, width, edit: withCoffee('https://paypal.me/example') });
       await readScreen(page);
       if (mode === 'gregorian') {
         await showGregorian(page);
@@ -1968,7 +1988,7 @@ test('every footer control can be reached on phones, tablets and desktops (real 
       const problems = await page.evaluate(() => {
         const found = [];
         if (document.documentElement.scrollWidth > innerWidth) found.push(`page scrolls sideways (${document.documentElement.scrollWidth}px)`);
-        for (const el of document.querySelectorAll('footer button, footer select, footer input')) {
+        for (const el of document.querySelectorAll('footer button, footer select, footer input, footer a')) {
           el.scrollIntoView({ block: 'center' });
           const box = el.getBoundingClientRect();
           const name = el.getAttribute('aria-label') || el.title || el.textContent.trim();
